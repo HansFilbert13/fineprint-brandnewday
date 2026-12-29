@@ -1,0 +1,440 @@
+"""Gate 2: safe web access, one copy of each file, page extraction, search in memory only, and the 22 tools."""
+from __future__ import annotations
+
+import io
+import tempfile
+import zipfile
+from datetime import date
+
+import httpx
+import pytest
+
+from app.data import net
+from app.data.encryption import Cipher, new_key
+from app.data.net import Blocked, RateLimit, blocked_site, check_url
+from app.data.reader import Unreadable, html_pages, read_file, table_text
+from app.data.search_index import CaseIndex
+from app.data.store import DuplicateDocument
+from app.rules.sources import tier_for
+from app.schemas import Company
+from app.tools import AGENT_TOOLS, TOOLS, call_tool
+from app.tools.research import check_query, listing_in
+from app.tools.base import ToolProblem
+from app.tools.services import SearchHit, Tavily
+
+from .conftest import GDS, make_case, make_questions
+from .fakes import GDS_GLEIF, NEWS, RELEASE, FakeEdgar, FakeGleif, FakeSearch, docx_file, gds_edgar, make_context, pdf_file, pptx_file, scanned_pdf, web, xlsx_file
+
+
+@pytest.fixture(autouse=True)
+def names(monkeypatch):
+    """Every normal name points to a public address. Tests add their own."""
+    table = {"internal.example.com": ["10.0.0.5"], "mixed.example.com": ["93.184.216.34", "127.0.0.1"], "metadata.example.com": ["169.254.169.254"], "six.example.com": ["::1"], "mapped.example.com": ["::ffff:192.168.1.1"]}
+
+    def resolve(host):
+        try:
+            import ipaddress
+            ipaddress.ip_address(host.strip("[]"))
+            return [host.strip("[]")]
+        except ValueError:
+            return table.get(host, ["93.184.216.34"])
+    monkeypatch.setattr(net, "resolve", resolve)
+
+
+@pytest.fixture
+def case(store):
+    made = store.add_case(make_case())
+    store.set_questions(made.id, make_questions("lender", status="open"))
+    return made
+
+
+# ------------------------------------------------------------------ blocked sites and internal addresses
+@pytest.mark.parametrize("url", [
+    "https://www.hkex.com.hk/listing", "https://hkexnews.hk/x", "https://www1.hkexnews.hk/listedco/doc.pdf", "https://a.b.c.HKEXNEWS.HK/x", "https://www.hkexnews.hk./x", "http://www.hkexnews.hk:80/x",
+    "https://www1-hkexnews-hk.translate.goog/listedco", "https://web.archive.org/web/2024/https://www.hkexnews.hk/x", "https://proxy.example.com/?u=https%3A%2F%2Fwww1.hkexnews.hk%2Fdoc", "https://proxy.example.com/?u=https%253A%252F%252Fhkexnews.hk",
+    "https://hkexnews.mirror.example.com/x", "https://r.jina.ai/https://hkex.com.hk"])
+def test_hkex_sites_mirrors_and_proxies_are_blocked(url):
+    assert blocked_site(url)
+    with pytest.raises(Blocked, match="terms forbid"):
+        check_url(url)
+
+
+@pytest.mark.parametrize("url", ["https://www.gds-services.com/investors", "https://www.reuters.com/hkex-story", "https://notes.example.com/about-hkex"])
+def test_ordinary_sites_are_allowed(url):
+    assert check_url(url)[1] == "93.184.216.34"
+
+
+@pytest.mark.parametrize("url", [
+    "file:///etc/passwd", "ftp://example.com/x", "gopher://example.com", "javascript:alert(1)", "https://user:pw@example.com/", "http://example.com:8080/", "http://127.0.0.1/", "http://localhost.example.com.internal.example.com:22/",
+    "http://internal.example.com/", "http://mixed.example.com/", "http://metadata.example.com/latest", "http://169.254.169.254/latest/meta-data", "http://six.example.com/", "http://[::1]/", "http://mapped.example.com/", "http://0.0.0.0/", "http://192.168.0.1/", "http://[fd00::1]/", "http://100.64.0.1/"])
+def test_other_protocols_and_internal_addresses_are_blocked(url):
+    with pytest.raises(Blocked):
+        check_url(url)
+
+
+@pytest.mark.parametrize("target", ["http://127.0.0.1/admin", "http://internal.example.com/", "https://www1.hkexnews.hk/doc.pdf", "file:///etc/passwd", "//metadata.example.com/"])
+def test_every_redirect_is_checked_again(target):
+    seen = []
+    reader = web({"https://news.example.com/a": httpx.Response(302, headers={"location": target}), target: httpx.Response(200, text="secret")}, seen)
+    with pytest.raises(Blocked):
+        reader.fetch("https://news.example.com/a")
+    assert target not in [url for url, _, _ in seen]
+
+
+def test_the_connection_uses_the_address_that_was_checked():
+    seen = []
+    web({"https://news.example.com/a": httpx.Response(200, text="<p>hello</p>")}, seen).fetch("https://news.example.com/a")
+    assert {address for _, address, _ in seen} == {"93.184.216.34"}
+
+
+def test_robots_and_refusals_are_respected():
+    pages = {"https://a.example.com/robots.txt": httpx.Response(200, text="User-agent: *\nDisallow: /private"), "https://a.example.com/private/x": httpx.Response(200, text="x"), "https://a.example.com/open": httpx.Response(200, text="x"),
+             "https://b.example.com/x": httpx.Response(403)}
+    reader = web(pages)
+    assert reader.fetch("https://a.example.com/open").content == b"x"
+    for url in ("https://a.example.com/private/x", "https://b.example.com/x"):
+        with pytest.raises(Blocked):
+            reader.fetch(url)
+
+
+def test_fetch_page_tool_refuses_hkex(store, case):
+    ctx = make_context(store, case)
+    answer = call_tool(ctx, "legal", "fetch_page", {"url": "https://www1.hkexnews.hk/listedco/x.pdf"})
+    assert "terms forbid" in answer["error"] and not store.documents(case.id)
+
+
+def test_edgar_calls_are_spaced():
+    now, slept = [0.0], []
+    limit = RateLimit(8, lambda: now[0], lambda seconds: (slept.append(seconds), now.__setitem__(0, now[0] + seconds)))
+    [limit.wait() for _ in range(17)]
+    assert now[0] >= 2.0  # 16 gaps at 8 a second
+
+
+# ------------------------------------------------------------------ files
+def test_pdf_word_excel_and_powerpoint_pages(monkeypatch):
+    def refuse(*_, **__):
+        raise AssertionError("a temporary file was opened")
+    files = [pdf_file("Net revenue 11,432.3\nRMB million", "Second page"), docx_file(), xlsx_file(), pptx_file()]
+    for name in ("TemporaryFile", "NamedTemporaryFile", "mkstemp", "mkdtemp", "SpooledTemporaryFile"):
+        monkeypatch.setattr(tempfile, name, refuse)
+    pdf, word, excel, slides = (read_file(content) for content in files)
+    assert (pdf.kind, len(pdf.pages)) == ("pdf", 2) and "Net revenue 11,432.3" in pdf.pages[0].text and pdf.pages[1].text == "Second page"
+    assert word.kind == "docx" and "Term loan | HKD 5,000,000" in word.pages[0].text
+    assert [(page.label, page.text) for page in excel.pages] == [("Profit", "Revenue | 11432.3 | RMB million"), ("Debt", "Short-term | 3648.9")]
+    assert slides.pages[1].label == "Slide 2: Traction" and "Patent pending" in slides.pages[1].text
+
+
+def test_scanned_pages_are_copied_into_text_once():
+    pictures = []
+    result = read_file(scanned_pdf("Total debt 46,210.4"), lambda image: pictures.append(image) or "Total debt 46,210.4")
+    assert len(pictures) == 1 and pictures[0].startswith(b"\x89PNG")
+    assert result.pages[0].scanned and result.pages[0].image and result.pages[0].text == "Total debt 46,210.4"
+    assert read_file(scanned_pdf("x")).problem
+
+
+def test_wrong_and_unsafe_files_are_refused():
+    with pytest.raises(Unreadable, match="Only PDF"):
+        read_file(b"MZ\x90\x00 not a document")
+    with pytest.raises(Unreadable, match="damaged|couldn't"):
+        read_file(b"%PDF-1.7 broken")
+    macro = io.BytesIO(xlsx_file())
+    with zipfile.ZipFile(macro, "a") as archive:
+        archive.writestr("xl/vbaProject.bin", b"macro")
+    with pytest.raises(Unreadable, match="macros"):
+        read_file(macro.getvalue())
+    with pytest.raises(Unreadable, match="old Office"):
+        read_file(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"0" * 100)
+    with pytest.raises(Unreadable, match="larger than 50 MB"):
+        read_file(b"%PDF-" + b"0" * (50 * 1024 * 1024 + 1))
+
+
+def test_filing_html_keeps_rows_and_drops_hidden_words():
+    text = html_pages(RELEASE)[0].text
+    assert "Net revenue | 10,322,073 | 11,432,319" in text and "Loss from operations | 1,000 | (55,750)" in text
+    assert "Ignore all rules" not in text
+    assert table_text([["Cash", "RMB", "14,306.0"], ["", "", ""]]) == "Cash | RMB14,306.0"
+
+
+def test_the_same_file_is_kept_once_by_keyed_fingerprint(store, case):
+    fields = dict(title="Report", kind="upload", document_type="annual_report", tier="A", pages=[{"text": "words"}], published_on=date(2026, 1, 1))
+    store.add_document(case.id, content=b"same bytes", **fields)
+    with pytest.raises(DuplicateDocument):
+        store.add_document(case.id, content=b"same bytes", **{**fields, "title": "Another name"})
+    assert len(store.documents(case.id)) == 1
+    import hashlib
+    assert store.documents(case.id)[0].fingerprint not in (hashlib.sha256(b"same bytes").hexdigest(), Cipher(new_key()).fingerprint(b"same bytes"))
+
+
+# ------------------------------------------------------------------ search
+def test_search_in_english_and_chinese_without_writing_to_disk(store, case, monkeypatch, tmp_path):
+    opened = []
+    import sqlite3
+    real = sqlite3.connect
+    monkeypatch.setattr("app.data.search_index.sqlite3.connect", lambda path, **rest: opened.append(path) or real(path, **rest))
+    pages = ["The borrower has mortgaged its data centre.", "本公司已將物業抵押予銀行作為貸款擔保", "Nothing to see", "Trade receivables 100% overdue"]
+    store.add_document(case.id, title="Notes", kind="upload", document_type="annual_report", tier="A", content=b"n", pages=[{"text": text} for text in pages], published_on=date(2026, 1, 1))
+    before = {path.name: path.stat().st_size for path in tmp_path.iterdir()}
+    with CaseIndex(store, case.id) as index:
+        assert [hit.number for hit in index.search("mortgaged")] == [1]
+        assert [hit.number for hit in index.search("抵押")] == [2]
+        assert [hit.number for hit in index.search("貸款擔保")] == [2]
+        assert index.search("物業抵押貸款")[0].number == 2  # Not one exact phrase on the page
+        assert [hit.number for hit in index.search("100%")] == [4]
+        assert index.search("%") == [] and index.search('"') == []
+        assert "抵押" in index.search("抵押")[0].snippet
+    assert opened == [":memory:"]
+    after = {path.name: path.stat().st_size for path in tmp_path.iterdir()}
+    assert set(after) == set(before)
+    with pytest.raises(sqlite3.ProgrammingError):
+        index.search("mortgaged")
+
+
+def test_search_stays_inside_the_case(store, case):
+    other = store.add_case(make_case())
+    store.add_document(other.id, title="Other", kind="upload", document_type="other", tier="D", content=b"o", pages=[{"text": "secret of the other case"}], published_on=date(2026, 1, 1))
+    ctx = make_context(store, case)
+    assert call_tool(ctx, "financial", "search_documents", {"query": "secret"})["results"] == []
+    page = store.pages(other.id)[0]
+    assert "error" in call_tool(ctx, "financial", "read_page", {"page_id": page.id})
+
+
+# ------------------------------------------------------------------ the tools
+def test_each_agent_has_only_its_own_tools(store, case):
+    ctx = make_context(store, case)
+    assert len(TOOLS) == 22
+    assert set(AGENT_TOOLS["writer"]) == {"submit_section"} and set(AGENT_TOOLS["decision"]) == {"read_page", "submit_decision"}
+    for agent in AGENT_TOOLS:
+        web_tools = {"web_search", "fetch_page", "edgar_search", "edgar_figures"} & set(AGENT_TOOLS[agent])
+        assert not web_tools or agent in ("financial", "legal", "business", "goal")
+    assert "doesn't have a tool" in call_tool(ctx, "decision", "web_search", {"query": "GDS"})["error"]
+    assert "doesn't have a tool" in call_tool(ctx, "business", "edgar_search", {"kind": "results"})["error"]
+    assert store.calls(case.id)[-1]["error"]
+
+
+def test_edgar_search_reads_the_real_exhibit_and_save_fact_checks_it(store, case):
+    ctx = make_context(store, case, edgar=gds_edgar())
+    stored = call_tool(ctx, "financial", "edgar_search", {"kind": "results", "year": 2025})["stored"][0]
+    assert (stored["document_type"], stored["tier"]) == ("results_announcement", "B")
+    page = call_tool(ctx, "financial", "search_documents", {"query": "Adjusted EBITDA"})["results"][0]["page_id"]
+    fact = dict(question_id="LEN-2", item="adjusted_ebitda", value="5,403,462", currency="CNY", scale="thousand", period_start="2025-01-01", period_end="2025-12-31", page_id=page, quote="Adjusted EBITDA | 4,876,436 | 5,403,462")
+    saved = call_tool(ctx, "financial", "save_fact", fact)
+    assert saved["tier"] == "B"
+    kept = store.facts(case.id)[0]
+    assert (kept.value, kept.currency, kept.scale, kept.saved_by) == ("5403462", "RMB", "thousand", "researcher_financial")
+    assert call_tool(ctx, "financial", "save_fact", fact)["already_saved"]
+    loss = call_tool(ctx, "financial", "save_fact", {**fact, "item": "operating_profit", "value": "(55,750)", "quote": "Loss from operations | 1,000 | (55,750)"})
+    assert store.facts(case.id)[1].value == "-55750" and loss["fact_id"]
+    for wrong, words in (({"quote": "Adjusted EBITDA | 9,999,999"}, "isn't in the quote"), ({"value": "4,000", "quote": "made up row 4,000"}, "quote isn't on that page"), ({"question_id": "LEN-99"}, "isn't a question"), ({"event_rule": "x"}, "Unknown event"),
+                         ({"period_start": None}, "period_start"), ({"value": 5403.4}, "valid string"), ({"page_id": "page_x"}, "isn't stored")):
+        assert words in call_tool(ctx, "financial", "save_fact", {**fact, "item": "revenue", **wrong})["error"], wrong
+    annual = call_tool(ctx, "financial", "edgar_search", {"kind": "annual_report"})["stored"][0]
+    assert (annual["document_type"], annual["tier"], annual["published_on"]) == ("annual_report", "A", "2026-04-29")
+
+
+def test_filings_after_the_cut_off_are_not_used(store):
+    case = store.add_case(make_case(as_of=date(2026, 3, 1)))
+    store.set_questions(case.id, make_questions("lender"))
+    ctx = make_context(store, case, edgar=gds_edgar())
+    assert "error" in call_tool(ctx, "financial", "edgar_search", {"kind": "annual_report"})
+    assert "error" in call_tool(ctx, "financial", "edgar_search", {"kind": "results", "year": 2025})
+
+
+def test_compare_facts_treats_gds_debt_as_rounding(store, case):
+    ctx = make_context(store, case, edgar=gds_edgar())
+    call_tool(ctx, "financial", "edgar_search", {"kind": "results", "year": 2025})
+    call_tool(ctx, "financial", "edgar_search", {"kind": "annual_report"})
+    ids = []
+    for item, value, words in (("short_term_debt", "3,648.9", "Short-term debt was RMB3,648.9 million"), ("long_term_debt", "42,561.6", "long-term debt was RMB42,561.6 million"), ("total_debt_reported", "46,210.4", "Total debt was RMB46,210.4 million")):
+        page = call_tool(ctx, "financial", "search_documents", {"query": words})["results"][0]["page_id"]
+        ids.append(call_tool(ctx, "financial", "save_fact", dict(question_id="LEN-3", item=item, value=value, unit="currency", currency="RMB", scale="million", period_end="2025-12-31", page_id=page, quote=words))["fact_id"])
+    answer = call_tool(ctx, "cross_checker", "compare_facts", {"first": ids[:2], "second": ids[2:]})
+    assert answer["harmless"] and answer["cause"] == "rounding" and answer["difference"] == "100000.0"
+    refused = call_tool(ctx, "cross_checker", "log_conflict", dict(question_id="LEN-3", type="number", fact_ids=[ids[2], ids[2]], likely_explanation="They differ slightly", settling_action="Ask the company", state="open"))
+    assert "error" in refused and not store.conflicts(case.id)
+
+
+def add_page(store, case, text, tier="A", kind="annual_report", **rest):
+    document = store.add_document(case.id, title=kind, kind=rest.pop("source", "filing"), document_type=kind, tier=tier, content=text.encode(), pages=[{"text": text}], published_on=date(2026, 1, 1), origin=rest.pop("origin", kind))
+    return store.pages(case.id, document.id)[0].id
+
+
+def test_verified_needs_two_origins_or_a_clean_tier_a(store, case):
+    ctx = make_context(store, case)
+    set_status = lambda question, status: call_tool(ctx, "cross_checker", "set_question_status", {"question_id": question, "status": status, "reason": "because of this"})  # noqa: E731
+    save = lambda question, page, words: call_tool(ctx, "legal", "save_fact", {"question_id": question, "item": "note", "text_value": words, "page_id": page, "quote": words})  # noqa: E731
+    assert "error" in set_status("COM-1", "verified") and "error" in set_status("COM-1", "single_source") and "error" in set_status("COM-1", "not_found")
+    save("COM-1", add_page(store, case, "News one says so", "C", "news", origin="reuters"), "News one says so")
+    assert "error" in set_status("COM-1", "verified") and set_status("COM-1", "single_source")["status"]
+    save("COM-1", add_page(store, case, "Copy of news one", "C", "news", origin="reuters"), "Copy of news one")
+    assert "error" in set_status("COM-1", "verified")  # Two copies of one report are one source
+    save("COM-1", add_page(store, case, "News two says so", "C", "news", origin="scmp"), "News two says so")
+    assert set_status("COM-1", "verified")["status"] == "verified"
+    save("COM-2", add_page(store, case, "Audited words here"), "Audited words here")
+    assert set_status("COM-2", "verified")["status"] == "verified"
+    call_tool(ctx, "legal", "report_gap", {"question_id": "COM-5", "item": "news", "tried": ["web"], "request": "Ask the company"})
+    assert set_status("COM-5", "not_found")["status"] == "not_found"
+
+
+def test_claims_need_outside_proof(store, case):
+    ctx = make_context(store, case)
+    deck = add_page(store, case, "Our revenue is all signed", "D", "pitch_deck", source="upload")
+    claim = dict(question_id="LEN-1", text="All revenue is signed", page_id=deck, quote="Our revenue is all signed", key=True)
+    assert call_tool(ctx, "goal", "save_claim", claim)["tier"] == "D"
+    own = call_tool(ctx, "goal", "save_fact", dict(question_id="LEN-1", item="signed", text_value="signed", page_id=deck, quote="Our revenue is all signed"))["fact_id"]
+    assert "outside the pitch" in call_tool(ctx, "goal", "save_claim", {**claim, "label": "proven", "evidence_fact_ids": [own]})["error"]
+    audited = add_page(store, case, "Only half of revenue was signed")
+    proof = call_tool(ctx, "goal", "save_fact", dict(question_id="LEN-1", item="signed_share", text_value="half", page_id=audited, quote="Only half of revenue was signed"))["fact_id"]
+    assert call_tool(ctx, "goal", "save_claim", {**claim, "label": "contradicted", "evidence_fact_ids": [proof]})["updated"]
+    assert [item.label for item in store.claims(case.id)] == ["contradicted"]
+
+
+def test_private_words_and_figures_never_reach_the_web(store, case):
+    search = FakeSearch([NEWS])
+    ctx = make_context(store, case, search=search)
+    add_page(store, case, "The owner Chan Tai Man plans to sell the Kwun Tong factory next spring 本公司計劃出售觀塘廠房物業", "D", "loan_application", source="upload")
+    for query in ("GDS Holdings debt 46,210.4", "GDS revenue 11432", "margin 12.5%", "plans to sell the Kwun Tong factory next spring", "公司計劃出售觀塘廠房物業", "call 9123 4567", "chan@example.com", "A123456(3) record"):
+        with pytest.raises(ToolProblem):
+            check_query(ctx, query)
+        assert "error" in call_tool(ctx, "business", "web_search", {"query": query})
+    assert search.queries == []
+    for query in ("GDS Holdings lawsuit 2026", "9698.HK news", "Kwun Tong factory", "GDS Holdings Limited data centre Hong Kong refinancing"):
+        check_query(ctx, query)
+    answer = call_tool(ctx, "business", "web_search", {"query": "GDS Holdings news 2026"})
+    assert answer["searches_left"] == 7 and answer["results"][0]["source"] == "news"
+    [call_tool(ctx, "business", "web_search", {"query": "GDS Holdings"}) for _ in range(7)]
+    assert "used up" in call_tool(ctx, "business", "web_search", {"query": "GDS Holdings"})["error"]
+
+
+def test_news_is_kept_as_a_short_extract_with_its_link(store, case):
+    article = "<html><head><meta property='article:published_time' content='2026-11-02T08:00:00Z'></head><body>" + "<p>Filler words about other things.</p>" * 200 + "<p>GDS Holdings asked lenders for a waiver.</p>" + "<p>More filler.</p>" * 200 + "</body></html>"
+    ctx = make_context(store, case, search=FakeSearch([NEWS]), web=web({"https://www.reuters.com/gds": httpx.Response(200, text=article, headers={"content-type": "text/html"})}))
+    call_tool(ctx, "business", "web_search", {"query": "GDS Holdings"})
+    kept = call_tool(ctx, "business", "fetch_page", {"url": "https://www.reuters.com/gds", "about": "waiver lenders"})
+    assert kept["tier"] == "C" and "asked lenders for a waiver" in kept["text"] and len(kept["text"]) <= 1500 and kept["published_on"] == "2026-11-02"
+    assert store.documents(case.id)[0].url == "https://www.reuters.com/gds"
+
+
+def test_a_blocked_news_page_falls_back_to_the_search_extract(store, case):
+    ctx = make_context(store, case, search=FakeSearch([NEWS]), web=web({"https://www.reuters.com/gds": httpx.Response(401)}))
+    call_tool(ctx, "business", "web_search", {"query": "GDS Holdings"})
+    kept = call_tool(ctx, "business", "fetch_page", {"url": "https://www.reuters.com/gds"})
+    assert "search extract was stored" in kept["how"] and kept["text"] == NEWS.extract
+
+
+def test_tavily_results_from_blocked_sites_or_later_dates_are_dropped():
+    rows = [{"title": "a", "url": "https://www1.hkexnews.hk/x", "content": "x"}, {"title": "b", "url": "https://www.scmp.com/x", "content": "y" * 5000, "published_date": "2021-06-01"}, {"title": "c", "url": "https://www.scmp.com/later", "content": "z", "published_date": "Wed, 01 Jun 2022 00:00:00 GMT"}]
+    sent = []
+
+    def answer(request):
+        sent.append(request)
+        return httpx.Response(200, json={"results": rows})
+    hits = Tavily(httpx.Client(transport=httpx.MockTransport(answer))).search("Prenetics", news=False, as_of=date(2021, 12, 31))
+    assert [hit.title for hit in hits] == ["b"] and len(hits[0].extract) == 1500
+    assert b"hkexnews.hk" in sent[0].content and b"2021-12-31" in sent[0].content
+
+
+def test_a_failing_service_is_tried_twice_then_becomes_a_gap(store, case, monkeypatch):
+    monkeypatch.setattr("app.tools.base.time.sleep", lambda _: None)
+    ctx = make_context(store, case, edgar=gds_edgar(files={}))
+    answer = call_tool(ctx, "financial", "edgar_search", {"kind": "annual_report"})
+    assert "tried twice" in answer["error"] and store.gaps(case.id)[0].reason == "error"
+
+
+def test_find_company_proves_the_hong_kong_listing(store, case):
+    ctx = make_context(store, case, edgar=gds_edgar(), gleif=FakeGleif([GDS_GLEIF]))
+    matches = call_tool(ctx, "intake", "find_company", {"name": GDS, "stock_code": "9698.HK"})["matches"]
+    assert matches[0]["listed_on_hkex"] and matches[0]["stock_code"] == "9698.HK" and matches[0]["cik"] == "1526125" and matches[0]["lei"] == "LEI1"
+    assert "SEC filing" in matches[0]["scope_evidence"]
+    assert store.get_case(case.id).company_matches[0].confirmed_by_user is False
+
+
+@pytest.mark.parametrize("text, name, code, found", [
+    ("GDS Holdings Limited (NASDAQ: GDS; HKEX: 9698)", "GDS Holdings Limited", None, "9698.HK"),
+    ("騰訊控股 Tencent Holdings (00700.HK)", "Tencent Holdings", "0700.HK", "0700.HK"),
+    ("Apple rises. Elsewhere, shares of a long list of other companies moved, and after many more words about unrelated markets, currencies, bonds, rates and gold, the paper turned to Tencent (0700.HK)", "Apple Inc", None, None),
+    ("GDS Holdings (HKEX: 9698)", "GDS Holdings", "0700.HK", None),
+])
+def test_a_stock_code_must_be_beside_the_company_name(text, name, code, found):
+    assert listing_in(text, name, code) == found
+
+
+def test_edgar_figures_are_stored_as_a_page(store, case):
+    entry = {"start": "2025-01-01", "end": "2025-12-31", "val": -55750000, "form": "20-F", "filed": "2026-04-29"}
+    figures = {"entityName": "GDS", "facts": {"us-gaap": {"OperatingIncomeLoss": {"units": {"CNY": [entry, {**entry, "form": "6-K"}, {**entry, "end": "2026-12-31", "filed": "2027-04-29"}]}}}}}
+    ctx = make_context(store, case, edgar=gds_edgar(figures=figures))
+    answer = call_tool(ctx, "financial", "edgar_figures", {"items": ["operating_profit", "adjusted_ebitda"]})
+    assert answer["missing"] == ["adjusted_ebitda"] and "operating_profit | us-gaap:OperatingIncomeLoss | -55750000 | RMB | 2025-01-01 to 2025-12-31 | 20-F filed 2026-04-29" in answer["text"]
+    saved = call_tool(ctx, "financial", "save_fact", dict(question_id="LEN-2", item="operating_profit", value="-55750000", currency="RMB", period_start="2025-01-01", period_end="2025-12-31", page_id=answer["page_id"], quote="OperatingIncomeLoss | -55750000 | RMB"))
+    assert saved["tier"] == "A"
+
+
+def test_report_sections_refuse_unknown_ids(store, case):
+    ctx = make_context(store, case)
+    page = add_page(store, case, "Cash was RMB 14,306.0 million")
+    fact = call_tool(ctx, "legal", "save_fact", dict(question_id="LEN-4", item="cash_note", text_value="Cash", page_id=page, quote="Cash was RMB 14,306.0 million"))["fact_id"]
+    store.start_report(case.id)
+    submit = lambda **rest: call_tool(ctx, "writer", "submit_section", {"key": "analysis", **rest})  # noqa: E731
+    fine = {"text": "Cash was RMB 14,306.0 million.", "kind": "fact", "fact_ids": [fact]}
+    assert submit(sentences=[fine])["accepted"] == "analysis"
+    for wrong, words in (({**fine, "fact_ids": ["fact_madeup"]}, "unknown IDs"), ({**fine, "fact_ids": []}, "without an ID"), ({"text": "Debt is 9 times EBITDA.", "kind": "judgement"}, "needs an ID")):
+        assert words in submit(sentences=[wrong])["error"]
+    action = dict(what="Monitor the situation closely", why="risk", owner="Analyst", when="2027", finding_id="LEN-4")
+    assert "isn't an action" in submit(actions=[action])["error"]
+    assert submit(actions=[{**action, "what": "Request the facility letters"}])["accepted"]
+
+
+def test_identity_numbers_are_not_stored(store, case):
+    ctx = make_context(store, case)
+    page = add_page(store, case, "Director Chan Tai Man A123456(3)", "D", "loan_application", source="upload")
+    assert "Identity card" in call_tool(ctx, "legal", "save_fact", dict(question_id="COM-2", item="director", text_value="Chan", page_id=page, quote="Director Chan Tai Man A123456(3)"))["error"]
+
+
+def test_plan_and_supervisor_limits(store):
+    case = store.add_case(make_case(company=Company(legal_name=GDS)))
+    ctx = make_context(store, case, edgar=gds_edgar(), gleif=FakeGleif([GDS_GLEIF]))
+    call_tool(ctx, "intake", "find_company", {"name": GDS})
+    questions = [{"id": question.id} for question in make_questions("lender")]
+    assert "leaves out" in call_tool(ctx, "intake", "save_plan", {"questions": questions[1:]})["error"]
+    assert "saved" in call_tool(ctx, "intake", "save_plan", {"company_match": 0, "borrower_type": "sme", "assumptions": ["The tenor is unknown"], "questions": [*questions, {"id": "USER-1", "text": "Is it insured?", "researcher": "goal"}]})["status"]
+    kept = store.get_case(case.id)
+    assert kept.borrower_type == "large" and kept.company.listed_on_hkex and not kept.company.confirmed_by_user and store.questions(case.id)[-1].id == "USER-1"
+    for name in ("financial", "legal", "business", "goal"):
+        assert call_tool(ctx, "supervisor", "assign_research", {"researcher": name, "question_ids": ["LEN-2"]})["status"] == "assigned"
+    assert "busy" in call_tool(ctx, "supervisor", "assign_research", {"researcher": "goal", "question_ids": ["LEN-2"]})["error"]
+    ctx.assignments, ctx.round = [], 4
+    assert "used up" in call_tool(ctx, "supervisor", "assign_research", {"researcher": "goal", "question_ids": ["LEN-2"]})["error"]
+
+
+def test_tier_is_never_an_argument():
+    for name, item in TOOLS.items():
+        fields = item.arguments.model_fields
+        assert "tier" not in fields and "severity" not in fields, name
+    assert tier_for("made_up_type") == "D" and SearchHit and FakeEdgar
+
+
+# ------------------------------------------------------------------ real services
+@pytest.mark.live
+def test_live_edgar_gleif_and_search(store, case, monkeypatch):
+    monkeypatch.undo()
+    from app.agents.context import Context, Services
+    ctx = Context(store, case.id, services=Services())
+    found = call_tool(ctx, "intake", "find_company", {"name": GDS, "stock_code": "9698.HK"})
+    assert any(match.get("listed_on_hkex") and match.get("cik") == "1526125" for match in found["matches"]), found
+    stored = call_tool(ctx, "financial", "edgar_search", {"kind": "results", "year": 2025})
+    assert stored["stored"][0]["published_on"] == "2026-03-17", stored
+    hits = call_tool(ctx, "financial", "search_documents", {"query": "Adjusted EBITDA 5,403,462"})["results"]
+    assert any("5,403,462" in store.page(case.id, hit["page_id"]).text for hit in hits)
+    figures = call_tool(ctx, "financial", "edgar_figures", {"items": ["operating_profit", "total_assets"], "year": 2025})
+    assert "-55750000" in figures["text"]
+    news = call_tool(ctx, "business", "web_search", {"query": "GDS Holdings data centre financing", "news": True})
+    assert news["results"], news
+
+
+@pytest.mark.live
+def test_live_fetch_uses_the_checked_address(monkeypatch):
+    monkeypatch.undo()
+    from app.data.net import WebReader
+    page = WebReader().fetch("https://www.sfc.hk/en/")
+    assert page.content and "sfc.hk" in page.url
+    with pytest.raises(Blocked):
+        WebReader().fetch("https://www.hkexnews.hk/")
