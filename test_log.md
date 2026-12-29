@@ -762,7 +762,7 @@ Hans approved the five SME and corporate suggestions, the two document lists and
 
 # Rule version 6: five fixes from round 3 (30 December 2026)
 
-Dixon approved the five fixes (63 to 67). **Hans still has to confirm them.** Frozen as version 6 (SHA-256 `70dbd0877959ab03...`). Changes are listed in C1 of the reference.
+Dixon approved the five fixes (63 to 67). **Hans still has to confirm them.** Frozen as version 6 (SHA-256 `70dbd0877959ab03...`, commit `dcddc3f`). The file changed after round 4, when only status notes, sources and the Tencent example were updated. Changes are listed in C1 of the reference.
 
 ## Rerun of earlier cases under version 6
 
@@ -913,10 +913,10 @@ No earlier case in this log was recorded as under review at BBB- or Baa3, apart 
 
 | Entity | Main numbers | Decision | What happened next | Looks right? |
 |---|---|---|---|---|
-| **Nanyang Commercial Bank** | K1 14.55%, K2 169%, K3 144%, K4 2.82% (Warning), K5 34.8%, ROE 5.0% (Warning). Second half profit HK$1.8bn | **Lend** | Not checked | Yes |
-| **Chong Hing Bank** | K1 15.82%, K4 3.17% impaired (Warning), K5 33.2%, ROE 3.55% (Warning). Liquidity maintenance ratio 66.5%. Second half profit HK$0.53bn | **Lend** | Moody's later cut it to Baa2. The date wasn't found | Yes |
+| **Nanyang Commercial Bank** | K1 14.55%, K2 213%, K3 144%, K4 2.82% (Warning), K5 34.8%, ROE 5.0% (Warning). K8 close to 0%. K9 not found. Second half profit HK$1.8bn | **Lend** | Not checked | Yes |
+| **Chong Hing Bank** | K1 15.82%, K4 3.14% impaired (Warning), K5 33.2%, ROE 3.55% (Warning). K2 and K3 don't apply: liquidity maintenance ratio 66.5%. K8 0%: its bonds held at cost are worth more than their book value. K9 not found. Second half profit HK$0.53bn | **Lend** | Moody's later cut it to Baa2. The date wasn't found | Yes |
 | **PacWest Bancorp** | K1 8.70% against 7.0% (Warning). K8 33% (Warning). K9 52% (Warning\*). K5 51% (Warning). Deposits -0.8% in the quarter | **Lend** | Shares collapsed in March 2023. Merged into Banc of California in late 2023 | **No.** Too soft |
-| **Asia Financial** | Net profit HK$647m. N1 and N2 not found: its site shows an anti-robot check | **No lend for now** | Profit rose 63% in 2025 | Not a full test |
+| **Asia Financial** | Net profit HK$647m. N1, N2 and the audit opinion not found, because its site shows an anti-robot check. Two critical questions are open, so confidence is Low | **No lend for now** | Profit rose 63% in 2025 | Not a full test |
 | **Manulife** | N1 136% on Canada's own scale (Warning). ROE 12.0%, above its cost of equity | **Lend** | Fitch affirmed it in July 2026 | Yes |
 
 ### Shares
@@ -941,7 +941,7 @@ No earlier case in this log was recorded as under review at BBB- or Baa3, apart 
 |---|---|---|---|
 | **HKT 3.25% 2029** | Baa2 / BBB. No dated price found, so B1 can't be calculated | **Hold** | Not a full test |
 | **Shui On 5.5% 2026** | Unrated: Warning. No dated price found. L17 below 1.00x, L16 above | **Hold** | Not a full test |
-| **ChinaAMC HK-US AI ETF (3140)** | F3 9.1%, F5 HK$545m (Warning). Under one year old, so no F1. Custodian not found | **Buy** | Not certain: no one-year record |
+| **ChinaAMC HK-US AI ETF (3140)** | F3 9.1%, F5 HK$545m (Warning). Under one year old, so no F1. F4: it charges 1.40% a year. Two similar funds charge 1.40% and 0.99%, so it is about 0.2 points above their middle: at most a Warning. Custodian: Citibank | **Buy** | Not certain: no one-year record, and the charges are from search extracts |
 | **Fidelity Greater China Fund** | F6: -8.9% over five years, index +27.0%: High. F3 at 10% | **Hold** | Yes |
 | **WeLab Bank, 3 months** | 3.15%. HK$200,000 above the limit | **Deposit with conditions** | Yes |
 | **Bank of East Asia, 3 months** | 3.05%. HK$200,000 above the limit | **Deposit with conditions** | Yes |
@@ -991,5 +991,5 @@ No earlier case in this log was recorded as under review at BBB- or Baa3, apart 
 |---|---|
 | **HK$500 million SME line** | Confirmed in the final Banking (Capital) Rules: a "small business" has yearly sales of HK$500 million or less, for the company or its whole group. In force since 1 January 2025 |
 | **Tencent before working capital** | Working capital added RMB19.2bn in 2023 and took RMB18.5bn in 2022. Without it, cash flow rose 38%, not 89%, so the latest year is used. Value HK$326 against a price of HK$288.90, or 14.4% a year. Still **Hold**, because there is only one method |
-| **Official rules not rechecked before** | Ten topics read again at the source. All hold. Listed in C4 of the reference |
+| **Official rules not rechecked before** | Nine topics read again at the source, and trading costs from search extracts. All hold. Listed in C4 of the reference |
 | **Would the proposed T3 change (72b) let a weak borrower through?** | No. None of the borrowers that later failed or got No lend by the core test would pass it: Country Garden, Cathay in 2020, New World, Emperor and Shui On all have L16 below 1.50x in the Downside case |
