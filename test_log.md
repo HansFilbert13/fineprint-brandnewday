@@ -844,3 +844,50 @@ No earlier case in this log was recorded as under review at BBB- or Baa3, apart 
 | **71** | Gap | A fund that never closes can no longer fail the core test, even if it has lost money since launch | Reading the rules | Below 0% a year since launch, after three years or more, fails the core test |
 
 **Sources:** [WellChange, final prospectus](https://www.sec.gov/Archives/edgar/data/1990251/000121390024084652/ea0201626-09.htm), [WellChange 2024 report](https://www.sec.gov/Archives/edgar/data/1990251/000121390025044576/ea0239213-20f_wellchange.htm), [Masonglory, final prospectus](https://www.sec.gov/Archives/edgar/data/2020228/000121390025062117/ea0207245-17.htm), [Masonglory report to March 2025](https://www.sec.gov/Archives/edgar/data/2020228/000121390025069393/ea0249730-20f_masonglory.htm), [Top Win, final prospectus](https://www.sec.gov/Archives/edgar/data/2033515/000121390025028008/ea0210397-14.htm), [Top Win 2024 report](https://www.sec.gov/Archives/edgar/data/2033515/000121390025042060/ea0239805-20f_topwin.htm), [Partners Group fund, yearly report](https://www.sec.gov/Archives/edgar/data/1447247/000139834426010605/fp0098460-3_ncsr.htm), [its half-year report](https://www.sec.gov/Archives/edgar/data/1447247/000139834426021520/fp0101379-1_ncsrs.htm), [its withdrawal result](https://www.sec.gov/Archives/edgar/data/1447247/000139834426019017/fp0101556-1_sctoia.htm). Bank of East Asia and Dah Sing half-year figures are from search extracts of their results. Other figures come from the documents listed in earlier rounds.
+
+# Round 4
+
+## Fixed before looking at figures (30 December 2026, rule version 6)
+
+**How they were chosen.** None was used before. The SMEs follow a neutral rule: the latest first-time US listings of companies based in Hong Kong with fewer than 50 staff, from SEC's search. Only the listing type and staff numbers were looked at. Advance JV has 63 staff, so it tests the line between SME and corporate.
+
+| Goal | Entity | Test date | Invented request |
+|---|---|---|---|
+| **Corporate borrower** | HKT (6823) | 31 March 2025 | HK$1,000m, 5 years, 5%, general use |
+| **Corporate borrower** | Swire Properties (1972) | 31 March 2025 | Same |
+| **Corporate borrower** | Chow Tai Fook Jewellery (1929) | 31 July 2025 | Same |
+| **Corporate borrower** | Shui On Land (0272) | 30 April 2025 | HK$500m, 5 years, 8%, general use |
+| **Unlisted, 63 staff** | Advance JV Group (building works) | Final prospectus, 1 September 2026. Treated as still unlisted | HK$3m, 5 years, 6%, monthly, general use |
+| **SME borrower** | GreenVector Holdings | Final prospectus, 1 July 2026. Same | Same |
+| **SME borrower** | Green Circle Decarbonize Technology | Final prospectus, 13 January 2026. Same | Same |
+| **SME borrower** | JM Group. Acco Group if JM has 50 staff or more | Final prospectus, 11 December 2025 (Acco: 17 October 2025). Same | Same |
+| **Bank borrower** | Nanyang Commercial Bank | 30 April 2025 | n/a |
+| **Bank borrower** | Chong Hing Bank | 30 April 2025 | n/a |
+| **Bank borrower** | PacWest Bancorp (US) | 28 February 2023 | n/a |
+| **Insurer borrower** | Asia Financial Holdings (0662) | 30 April 2025 | n/a |
+| **Insurer borrower** | Manulife Financial | 31 March 2026 | n/a |
+| **Shares** | Samsonite (1910) | 28 March 2024 | n/a |
+| **Shares** | Crystal International (2232) | 28 March 2024 | n/a |
+| **Shares, bank** | BOC Hong Kong (2388) | 31 March 2025 | n/a |
+| **Start-up** | MoneyHero (Hong Kong) | 13 October 2023 | n/a |
+| **Start-up** | Oddity Tech | 19 July 2023 | n/a |
+| **Start-up** | Onion Global | 7 May 2021 | n/a |
+| **Bond** | HKT US dollar bond due 2029 | 31 March 2025 | Professional investor, held to maturity |
+| **Bond** | Shui On Development US dollar bond due 2026 | 30 April 2025 | Same |
+| **ETF** | Vanguard S&P 500 ETF (3140) | Latest factsheet | n/a |
+| **Active fund** | Fidelity Greater China Fund | Latest factsheet | n/a |
+| **Cash** | WeLab Bank, 3 months | December 2026 | HK$1,000,000, full protection not needed |
+| **Cash** | Bank of East Asia, 3 months | December 2026 | Same |
+| **Gold** | Luk Fook gold bar | December 2026 | HK$100,000 of a HK$2,000,000 portfolio, 5% target |
+| **Gold** | ICBC (Asia) paper gold | December 2026 | Same |
+| **Private fund, never closes** | Hamilton Lane Private Assets Fund | Latest report | Professional investor |
+| **REIT** | Fortune REIT (0778) | 29 December 2026 | Same |
+
+**Peers, fixed now.** Samsonite: VF, Tapestry, Columbia Sportswear, Levi Strauss, Prada. Crystal: Shenzhou International, Eclat Textile, Makalot, Gildan, Regina Miracle. BOC Hong Kong: Hang Seng Bank, HSBC, Bank of East Asia, Dah Sing Banking, Standard Chartered.
+
+**Rules for this round**
+- A company is replaced only if its documents can't be opened at all, and before any figure is seen. The reason is logged.
+- Problems are logged. No rule changes until the round ends.
+- HKEX sites and mirror copies aren't opened.
+
+**Limit known in advance:** the later history of Shui On, PacWest, Onion and MoneyHero is partly known, so those choices aren't fully neutral.
