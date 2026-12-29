@@ -1,0 +1,50 @@
+# Warning events that can be named in a fact's event_rule (A2.5, A3.6, A3.7, A5.4, A11).
+# family: rules_governance or recent_events. One fact counts only once (A2.2).
+events:
+  A3.6-1: {severity: critical, text: "Breach of a significant loan with no waiver"}
+  A3.6-2: {severity: critical, text: "Winding-up petition, receiver or liquidator"}
+  A3.6-3: {severity: critical, text: "Adverse opinion or disclaimer from the auditor"}
+  A3.6-4: {severity: critical, text: "Asset offered as security is already charged and this wasn't disclosed", goals: [lender]}
+  A3.6-5: {severity: critical, text: "Missed payment to any lender"}
+  "13.19": {severity: critical, text: "Breach of a significant loan, lender can demand repayment, no waiver"}
+  "13.25": {severity: critical, text: "Winding-up petition, receiver or similar for the company, its holding company or a major subsidiary"}
+  "13.50": {severity: critical, text: "Trading suspended because results are late"}
+  13.50A: {severity: critical, text: "Disclaimer or adverse audit opinion, not only about going concern"}
+  13.24A: {severity: critical, text: "Trading is suspended"}
+  float_significant_shortfall: {severity: critical, text: "Significant shortfall in the public float (A11.4)"}
+  accounts_misstated: {severity: critical, text: "Regulator or court found that audited accounts were materially misstated"}
+  13.49-1: {severity: high, family: rules_governance, text: "Annual results later than 3 months after the year end"}
+  13.49-6: {severity: high, family: rules_governance, text: "Interim results later than 2 months after the half-year"}
+  13.51-4: {severity: high, family: rules_governance, text: "Auditor changed after a dispute or unpaid fees"}
+  "13.09": {severity: high, family: rules_governance, text: "Inside information late or missing"}
+  "13.13": {severity: high, family: rules_governance, text: "Advance to one entity above 8% of total assets"}
+  "13.16": {severity: high, family: rules_governance, text: "Financial help and guarantees for affiliated companies above 8% of assets"}
+  "13.17": {severity: high, family: rules_governance, text: "Controlling holder pledged shares to secure the issuer's own debts"}
+  13.18-close: {severity: high, family: rules_governance, text: "Loan condition on the controlling holder is close to breach"}
+  float_shortfall: {severity: high, family: rules_governance, text: "Too few shares in public hands (A11.4)"}
+  audit_going_concern: {severity: high, family: rules_governance, text: "Going-concern paragraph or material uncertainty in the audit report"}
+  audit_qualified: {severity: high, family: rules_governance, text: "Qualified audit opinion"}
+  auditor_resigned: {severity: high, family: rules_governance, text: "Auditor resigned"}
+  charge_not_registered: {severity: high, family: rules_governance, goals: [lender], text: "Charge registered late or not at all (A3.7)"}
+  founder_deal: {severity: high, family: rules_governance, goals: [startup, equity], text: "Deal between the company and a founder, not shown to be fair (A5.4)"}
+  ip_not_assigned: {severity: high, family: rules_governance, goals: [startup, equity], text: "IP owned by a founder or university with no signed assignment (A5.4)"}
+  waiver_request: {severity: high, family: recent_events, text: "Asked lenders for a waiver, extension or restructuring"}
+  large_withdrawals: {severity: high, family: recent_events, text: "Large deposit or fund withdrawals, or limits on them"}
+  investigation: {severity: high, family: recent_events, text: "Regulator or criminal investigation"}
+  fraud_claim: {severity: high, family: recent_events, text: "Fraud claim with evidence"}
+  boycott: {severity: high, family: recent_events, text: "Consumer boycott, or products removed from sale, in a main market"}
+  executive_exit: {severity: high, family: recent_events, text: "CEO or CFO left suddenly"}
+  rating_cut_junk: {severity: high, family: recent_events, text: "Rating cut below BBB-"}
+  coupon_deferred: {severity: high, family: recent_events, text: "Coupon deferred as the terms allow"}
+  main_loss: {severity: high, family: recent_events, text: "Lost a main customer or licence"}
+  regulator_action_main_business: {severity: high, family: recent_events, text: "Regulator took confirmed action against the main business, such as a fine or ban"}
+  "13.46": {severity: medium, text: "Annual report later than 4 months after the year end"}
+  "13.48": {severity: medium, text: "Interim report later than 3 months after the half-year"}
+  "13.18": {severity: medium, text: "A loan sets conditions on the controlling holder"}
+  profit_warning: {severity: medium, text: "Profit warning"}
+  rating_cut: {severity: medium, text: "One-notch rating cut"}
+  lawsuit: {severity: medium, text: "Ordinary lawsuit"}
+  management_change: {severity: medium, text: "Planned management change"}
+  cross_default: {severity: medium, goals: [lender], text: "Another loan can force ours into default"}
+  change_of_owner: {severity: medium, goals: [lender], text: "Change of owner triggers early repayment"}
+  business_stopped: {severity: high, family: recent_events, text: "A shutdown means last year can't be repeated. EBITDA is set to zero until there is a current figure (A3.2)"}

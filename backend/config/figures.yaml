@@ -1,0 +1,138 @@
+# Canonical figure names (TECH_SPEC 6, extended for Rule Version 5). Agents may only save figures under these names.
+# kind: flow = over a period, balance = at a date, rate = a share or ratio, count, price = per share, text = words only.
+figures:
+  revenue: {kind: flow, text: "Total or net revenue"}
+  cost_of_sales: {kind: flow, text: "Cost of sales or cost of revenue"}
+  operating_profit: {kind: flow, text: "Profit or loss from operations. A loss is negative"}
+  ebit: {kind: flow, text: "Earnings before interest and tax, only if the company states it"}
+  depreciation_amortisation: {kind: flow, text: "Total depreciation and amortisation"}
+  adjusted_ebitda: {kind: flow, text: "The company's own adjusted EBITDA"}
+  ebitda_adjustments_published: {kind: text, text: "yes, if a full reconciliation of adjusted EBITDA is published"}
+  operating_lease_cost_in_ebitda: {kind: flow, text: "US GAAP only: operating lease cost still deducted inside EBITDA"}
+  interest_income_in_operating_profit: {kind: flow, text: "Interest income that the company includes in operating profit"}
+  inventory_write_downs: {kind: flow, text: "Inventory write-downs in the period"}
+  interest_expense: {kind: flow, text: "Interest expense, or net interest expense if that is what is reported"}
+  capitalised_interest: {kind: flow, text: "Interest capitalised into assets in the period"}
+  net_profit: {kind: flow, text: "Net profit or loss for the period"}
+  pre_tax_profit: {kind: flow, text: "Profit before tax"}
+  income_tax_expense: {kind: flow, text: "Income tax expense in the income statement"}
+  cash_tax_paid: {kind: flow, text: "Income tax actually paid, from the cash flow statement"}
+  impairment_losses: {kind: flow, text: "Impairment of long-lived assets or goodwill, as a positive number"}
+  one_off_gains: {kind: flow, text: "One-off gains, such as a gain on deconsolidation or disposal"}
+  one_off_losses: {kind: flow, text: "One-off losses other than impairment, as a positive number"}
+  operating_cash_flow: {kind: flow, text: "Net cash from operating activities"}
+  capital_spending: {kind: flow, text: "All cash paid for property, equipment, land use rights and intangibles, as a positive number"}
+  maintenance_capex: {kind: flow, text: "Maintenance capital spending, only if the company states it"}
+  capital_spending_guidance: {kind: flow, text: "The company's guidance for next year's capital spending"}
+  working_capital_change: {kind: flow, text: "Cash effect of working capital changes. Positive if it added cash"}
+  lease_payments: {kind: flow, text: "Lease payments shown outside operating cash flow, principal and interest"}
+  interest_paid_in_operating_cash_flow: {kind: flow, text: "Interest paid that is inside operating cash flow"}
+  interest_received_in_operating_cash_flow: {kind: flow, text: "Interest received that is inside operating cash flow"}
+  dividends_and_distributions: {kind: flow, text: "Dividends and distributions due or paid in 12 months, with minorities and perpetual coupons"}
+  cash_unrestricted: {kind: balance, text: "Cash and cash equivalents, without restricted cash or pre-sale deposits"}
+  cash_restricted: {kind: balance, text: "Restricted cash"}
+  short_term_debt: {kind: balance, text: "Total short-term borrowings and current part of long-term debt, with finance leases"}
+  long_term_debt: {kind: balance, text: "Total long-term borrowings, with finance leases and convertible bonds"}
+  lease_liabilities: {kind: balance, text: "Total lease liabilities not already in debt, only if no split is given"}
+  lease_liabilities_current: {kind: balance, text: "Operating or other lease liabilities due in 12 months, not already in debt"}
+  lease_liabilities_noncurrent: {kind: balance, text: "Operating or other lease liabilities due after 12 months, not already in debt"}
+  perpetual_securities: {kind: balance, text: "Perpetual securities shown in equity"}
+  total_equity: {kind: balance, text: "Total equity"}
+  total_assets: {kind: balance, text: "Total assets"}
+  total_liabilities: {kind: balance, text: "Total liabilities"}
+  current_assets: {kind: balance, text: "Total current assets"}
+  current_liabilities: {kind: balance, text: "Total current liabilities"}
+  inventory: {kind: balance, text: "Inventory"}
+  receivables: {kind: balance, text: "Trade receivables"}
+  payables: {kind: balance, text: "Trade payables"}
+  goodwill: {kind: balance, text: "Goodwill"}
+  largest_customer_revenue: {kind: flow, text: "Revenue from the largest single customer"}
+  largest_customer_share: {kind: rate, text: "Largest customer as a share of revenue"}
+  fx_rate_average: {kind: rate, text: "Average exchange rate in the period. currency = the currency bought, text_value = pair such as HKD/RMB"}
+  fx_rate_closing: {kind: rate, text: "Closing exchange rate. text_value = pair such as HKD/RMB"}
+  # Lender
+  principal_due_12m: {kind: balance, text: "Scheduled loan principal due in the next 12 months"}
+  undrawn_committed_lines: {kind: balance, text: "Undrawn credit lines stated to be committed and not expiring within 12 months"}
+  undrawn_lines_unconfirmed: {kind: balance, text: "Undrawn credit lines where the report doesn't say whether they are committed"}
+  floating_rate_debt: {kind: balance, text: "Debt with a floating interest rate"}
+  unhedged_foreign_debt: {kind: balance, text: "Unhedged debt in currencies the company doesn't earn"}
+  guarantees_to_outsiders: {kind: balance, text: "Guarantees given for parties outside the group"}
+  loans_to_outsiders: {kind: balance, text: "Loans to parties outside the group, without normal trade receivables"}
+  funds_raised_after_year_end: {kind: balance, text: "Money raised after the balance sheet date, confirmed by an official source"}
+  new_loan_amount: {kind: balance, text: "The loan requested"}
+  prior_ranking_debt: {kind: balance, text: "Debt that ranks ahead of our loan on the same asset"}
+  collateral_value: {kind: balance, text: "Value of the asset offered"}
+  bank_receipts_6m: {kind: flow, text: "SME: business receipts in the 6 months of bank statements, without loans, owner money or own transfers"}
+  bank_payments_6m: {kind: flow, text: "SME: business payments in the 6 months of bank statements, without loan payments, owner money or own transfers"}
+  bank_statement_tax_paid: {kind: flow, text: "SME: tax paid inside the 6 months of bank statements"}
+  covenant_min_debt_service_cover: {kind: rate, text: "Loan covenant: lowest allowed debt service cover. period_start = applies from"}
+  covenant_max_gross_leverage: {kind: rate, text: "Loan covenant: highest allowed total debt / EBITDA. period_start = applies from"}
+  covenant_max_net_leverage: {kind: rate, text: "Loan covenant: highest allowed net debt / EBITDA. period_start = applies from"}
+  covenant_min_interest_cover: {kind: rate, text: "Loan covenant: lowest allowed interest cover. period_start = applies from"}
+  covenant_max_debt_to_equity: {kind: rate, text: "Loan covenant: highest allowed debt / equity. period_start = applies from"}
+  covenant_waiver: {kind: text, text: "yes, if a signed waiver of a covenant breach exists"}
+  # Listed equity
+  share_price: {kind: price, text: "Share price at the cut-off date"}
+  shares_outstanding: {kind: count, text: "Shares outstanding at the period end"}
+  shares_diluted: {kind: count, text: "Diluted share count"}
+  earnings_per_share: {kind: price, text: "Diluted earnings per share"}
+  dividend_per_share: {kind: price, text: "Dividend per share for the year"}
+  dividends_paid: {kind: flow, text: "Dividends paid in the year"}
+  controlling_holder_shares: {kind: count, text: "Shares held by the controlling holder"}
+  controlling_holder_pledged_shares: {kind: count, text: "Controlling holder's shares that are pledged"}
+  minority_interests: {kind: balance, text: "Minority (non-controlling) interests"}
+  preferred_shares: {kind: balance, text: "Preferred shares"}
+  associates: {kind: balance, text: "Stakes in associates and joint ventures"}
+  tax_rate: {kind: rate, text: "Tax rate"}
+  wacc: {kind: rate, text: "WACC, if supplied"}
+  cost_of_equity: {kind: rate, text: "Cost of equity, if supplied"}
+  cost_of_debt: {kind: rate, text: "Cost of debt before tax"}
+  risk_free_rate: {kind: rate, text: "10-year government yield at the cut-off date"}
+  beta: {kind: rate, text: "Five-year weekly beta against the Hang Seng Index"}
+  equity_risk_premium: {kind: rate, text: "Equity risk premium for the country, Damodaran January table"}
+  peer_pe: {kind: rate, text: "P/E of one named peer. company = the peer"}
+  peer_ev_ebitda: {kind: rate, text: "EV/EBITDA of one named peer. company = the peer"}
+  peer_price_to_book: {kind: rate, text: "P/B of one named peer. company = the peer"}
+  peer_net_profit_growth: {kind: rate, text: "Yearly change in net profit of one named peer, such as -0.6"}
+  # Banks and insurers
+  cet1_ratio: {kind: rate, text: "CET1 capital ratio"}
+  cet1_requirement: {kind: rate, text: "The bank's own CET1 requirement, with buffers"}
+  cet1_capital: {kind: balance, text: "CET1 capital"}
+  liquidity_coverage_ratio: {kind: rate, text: "LCR"}
+  net_stable_funding_ratio: {kind: rate, text: "NSFR"}
+  bad_loan_ratio: {kind: rate, text: "Classified or impaired loan ratio"}
+  cost_to_income_ratio: {kind: rate, text: "Reported cost-to-income ratio"}
+  return_on_equity: {kind: rate, text: "Return on equity"}
+  deposits_change_quarter: {kind: rate, text: "Change in customer deposits in the latest quarter, such as -0.06"}
+  large_withdrawal_confirmed: {kind: text, text: "yes, if the bank or its regulator confirmed a large withdrawal"}
+  unrealised_bond_losses: {kind: balance, text: "Unrealised losses on bonds held at cost, as a positive number"}
+  uninsured_deposits_share: {kind: rate, text: "Uninsured deposits / total deposits"}
+  solvency_ratio: {kind: rate, text: "Insurer: capital base / prescribed capital amount"}
+  solvency_capital_base: {kind: balance, text: "Insurer: capital base"}
+  solvency_prescribed_capital: {kind: balance, text: "Insurer: prescribed capital amount"}
+  combined_ratio: {kind: rate, text: "General insurer: combined ratio"}
+  book_value_per_share: {kind: price, text: "Book value per share"}
+  # Start-up
+  cash_balance: {kind: balance, text: "Cash held, before taking off restricted, client or prepaid money"}
+  client_money: {kind: balance, text: "Clients' money inside the cash balance"}
+  customer_prepayments: {kind: balance, text: "Money customers paid in advance, and refunds owed"}
+  monthly_net_burn: {kind: flow, text: "Net cash burned per month"}
+  net_burn_period: {kind: flow, text: "Net cash burned in the period"}
+  new_recurring_revenue_period: {kind: flow, text: "Net new annual recurring revenue added in the period"}
+  sales_marketing_spend: {kind: flow, text: "Sales and marketing spend"}
+  new_customers: {kind: count, text: "New customers won in the period"}
+  paying_customers: {kind: count, text: "Paying customers at the period end"}
+  monthly_revenue_per_customer: {kind: flow, text: "Average monthly revenue per customer"}
+  gross_margin: {kind: rate, text: "Gross margin"}
+  monthly_churn: {kind: rate, text: "Share of customers lost each month"}
+  fixed_commitments: {kind: balance, text: "Total payments that can't be cancelled, such as leases"}
+  one_off_event_revenue: {kind: flow, text: "Revenue from an event that won't last, such as a pandemic"}
+  platform_sales_value: {kind: flow, text: "Marketplace: total value of sales on the platform"}
+  requests_total: {kind: count, text: "Marketplace: all requests"}
+  requests_matched: {kind: count, text: "Marketplace: requests that found a match"}
+  purchases_total: {kind: count, text: "Marketplace: all purchases"}
+  purchases_repeat: {kind: count, text: "Marketplace: purchases by returning users"}
+  margin_per_transaction: {kind: price, text: "Marketplace or retailer: margin per transaction after payment, discount, delivery and support cost"}
+  pre_money_valuation: {kind: balance, text: "Pre-money valuation of this round"}
+  new_investment: {kind: balance, text: "New money in this round"}
+  option_pool_new: {kind: rate, text: "New option pool as a share of the company after the round"}

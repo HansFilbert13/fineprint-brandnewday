@@ -1,0 +1,48 @@
+"""Checks that a quote really is on a page, and finds where. Layout differences are ignored, words and digits are not."""
+from __future__ import annotations
+
+import re
+import unicodedata
+
+_SAME = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-",
+                       "\u2212": "-", "\u2010": "-", "\u2011": "-", "\u00ad": None, "\u200b": None, "\ufeff": None})
+_IGNORED = re.compile(r"[\s|]")
+MINIMUM_CHARACTERS = 4
+
+
+def _squash(text: str) -> tuple[str, list[int]]:
+    """Text without spacing or table bars, plus the original position of each kept character."""
+    kept: list[str] = []
+    positions: list[int] = []
+    for index, character in enumerate(text):
+        for part in unicodedata.normalize("NFKC", character).translate(_SAME):
+            if not _IGNORED.match(part):
+                kept.append(part)
+                positions.append(index)
+    return "".join(kept), positions
+
+
+def find_quote(page_text: str, quote: str) -> tuple[int, int] | None:
+    """Start and end of the quote in the page text, or None if it isn't there."""
+    needle, _ = _squash(quote)
+    if len(needle) < MINIMUM_CHARACTERS:
+        return None
+    haystack, positions = _squash(page_text)
+    at = haystack.find(needle)
+    return None if at < 0 else (positions[at], positions[at + len(needle) - 1] + 1)
+
+
+def number_in_quote(value: str, quote: str) -> bool:
+    """True if the digits of the value are printed in the quote, ignoring thousands separators and signs."""
+    wanted = value.lstrip("-")
+    if "." in wanted:
+        wanted = wanted.rstrip("0").rstrip(".")
+    wanted = wanted.lstrip("0") or "0"
+    text = unicodedata.normalize("NFKC", quote)
+    text = re.sub(r"(?<=\d)[,\s'](?=\d{3}(?!\d))", "", text)
+    for printed in re.findall(r"\d*\.?\d+", text):
+        if "." in printed:
+            printed = printed.rstrip("0").rstrip(".")
+        if (printed.lstrip("0") or "0") == wanted:
+            return True
+    return False
