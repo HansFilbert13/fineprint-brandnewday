@@ -759,3 +759,88 @@ Hans approved the five SME and corporate suggestions, the two document lists and
 **Sources:** [Hysan 2024 report](https://www.hysan.com.hk/app/uploads/2025/03/Hysan-2024-Annual-Report-Eng.pdf), [FWD 2025 results](https://www.fwd.com/files/v3/assets/blt7159ee3244a0ea01/blt4e24e44260a1987a/69b6571c31f53c1bf169a94a/FWD_Group_Holdings_Limited_Annual_Results_Announcement_2025_EN.pdf), [NYCB Q4 2023 results](https://s203.q4cdn.com/110803960/files/doc_financials/2023/q4/NYCB-4Q-2023-Earnings-Release-FINAL.pdf), [Moody's review of NYCB](https://sg.finance.yahoo.com/news/moodys-puts-york-community-bancorp-010245478.html), [Stella 2023 report](https://www.stella.com.hk/sites/default/files/publications/financial-reports/en/2023/Annual_Report_2023_Eng_en.pdf), [Road King, Guandian](https://www.guandian.cn/article/20250321/475352.html), [Road King default, 36Kr](https://eu.36kr.com/en/p/3422307402042761), [Partners Group fund](https://www.privateequitywire.co.uk/partners-group-us-evergreen-fund-faces-2-2bn-withdrawal-requests/), [Regencell prospectus](https://www.sec.gov/Archives/edgar/data/1829667/000121390021037613/ea144370-424b4_regencellbio.htm), [AGBA 10-K](https://www.sec.gov/Archives/edgar/data/1769624/000121390024027225/ea0202484-10k_agba.htm), [WellChange](https://www.sec.gov/Archives/edgar/data/1990251/000121390024011574/ff12024_wellchange.htm), [Masonglory](https://www.sec.gov/Archives/edgar/data/2020228/000121390025069393/ea0249730-20f_masonglory.htm), [Top Win](https://www.sec.gov/Archives/edgar/data/2033515/000121390025028008/ea0210397-14.htm)
 
 **Status notes updated in the finance reference after round 3.** No formula, level or decision rule changed. Copy: `finance_reference_v5_after_round3_2026-12-29.md`.
+
+# Rule version 6: five fixes from round 3 (30 December 2026)
+
+Dixon approved the five fixes (63 to 67). **Hans still has to confirm them.** Frozen as version 6 (SHA-256 `70dbd0877959ab03...`). Changes are listed in C1 of the reference.
+
+## Rerun of earlier cases under version 6
+
+**This rerun doesn't prove the rules,** because these cases were used to write them.
+
+**What was rerun:** only cases that a fix can reach. Fixes 63 and 64 reach the nine banks. Fix 65 reaches ordinary borrowers. Fix 66 reaches borrowers with loans the bank can call back. Fix 67 reaches the Partners Group fund. Shares, bonds, cash, gold and other funds don't use these rules.
+
+**SEC filings now open.** SEC asks automated visitors for a contact email, and Dixon gave one for this. So the three SMEs from round 3 now have full tests on their audited accounts.
+
+### Decisions that changed
+
+| Entity | Version 5 | Version 6 | Main reason |
+|---|---|---|---|
+| **New York Community Bancorp** | Lend | **No lend** | Two High families. Stability: quarterly loss of US$252m with a dividend cut from US$0.17 to US$0.05. Recent events: Moody's review at Baa3. Without the US$2.2bn gain, yearly profit is about US$0.1bn to US$0.2bn |
+| **WellChange** (SME) | No lend for now | **Lend with conditions** | First full test. See below |
+| **Masonglory** (SME) | No lend for now | **Lend with conditions** | First full test. L18 High |
+| **Top Win** (SME) | No lend for now | **No lend** | First full test. T3 fails on every allowed schedule |
+| **Partners Group fund** | Don't invest for now | **Invest with conditions** | Return since launch is published, so only the withdrawal limit is High |
+
+### The three SMEs on full papers
+
+Invented loan as fixed for round 3: HK$3m, 5 years, 6%, monthly. US$ thousand unless stated.
+
+| | WellChange | Masonglory | Top Win |
+|---|---|---|---|
+| **Document** | Final prospectus, 2 Oct 2024 | Final prospectus, 8 Jul 2025 | Final prospectus, 2 Apr 2025 |
+| **Figures used** | Year 2023 | 12 months to Sep 2024 | 12 months to Jun 2024 |
+| **Staff** | 6 | 10 | 7 |
+| **EBITDA** | 1,370 | 1,797 | **-55** |
+| **Interest** | 17 | 2 | 311 |
+| **Debt due, agreed schedule** | 65 | 1,969, owed to directors with no schedule | 1,149 |
+| **Free cash** | 13 | 526 | 1,660 |
+| **L16** | 54.8x | Above 100x | -0.18x, High |
+| **L17** | 1.58x. **0.99x if the bank asks for everything** | 1.15x, Warning. Downside 0.97x | 1.10x, Warning |
+| **L5** | 0.20x, High | 0.27x, High | 1.45x |
+| **L18** | 814, then 1,182 the year before: Healthy | **-1,689 and -1,449: High** | 2,806, from selling stock |
+| **T3, weakest year** | 4.6x | 0.84x, or 1.10x with cash held | -0.11x |
+| **Auditor** | Going concern doubt: High | Clean | Clean |
+| **Decision** | **Lend with conditions** | **Lend with conditions** | **No lend** |
+| **What happened next** | 2024: loss of US$0.43m, operating cash -US$0.32m | Year to Mar 2025: operating profit US$1.50m, operating cash US$3.39m | 2024: loss of US$0.04m, operating cash -US$0.46m |
+
+- **Conditions for WellChange:** the owner's guarantee, more cash in the bank, and proof that HSBC won't call its loan. That loan is under the government-backed scheme and is already guaranteed by the owner.
+- **Conditions for Masonglory:** the owners' guarantee, and a signed promise that the directors won't take their US$1.97m back before our loan is repaid. On its March 2024 accounts alone, L17 is 0.54x and T3 fails, so the answer would be No lend.
+- **Round 3's figures for Masonglory were older.** They came from search extracts of the two years to March 2024.
+- **Estimates:** WellChange's tax is the tax charge. Its capital spending includes software it paid for in advance. Top Win's interest in later years is approximate. News was not searched again for the three SMEs.
+
+### Cases that didn't change
+
+| Case | Check | Result |
+|---|---|---|
+| **Sun Hung Kai Properties** | L18: net operating cash HK$38.1bn and HK$24.5bn | Healthy. Still **Lend** |
+| **Johnson Electric** | L18: US$448m and US$582m after interest | Healthy. Still **Lend** |
+| **Cathay (2019), CLP, Hysan, GDS** | L18: all positive in both years, except that GDS's 2024 figure wasn't separated | No change |
+| **MTR, Kerry, HKBN** | L18 not checked. Kerry's 2024 figure wasn't found on an allowed site | Can't change: they already have conditions, and an ordinary borrower isn't rejected by L18 |
+| **Country Garden, New World, Emperor** | L18 not found: their results announcements have no cash flow statement | Still **No lend** by the core test |
+| **Road King, Regencell** | L18 can't make the result better | No change |
+| **HSBC** | Without the US$4.8bn Canada gain, ROE is about 10.7%, not 13.6% (estimate). Latest quarter: profit of US$0.6bn after tax | Still **Lend** |
+| **Standard Chartered** | Latest quarter: profit of US$526m. Dividend up 37% | Still **Lend** |
+| **Bank of East Asia, Dah Sing** | Second half 2024: profits of about HK$2.5bn and HK$0.66bn (year less first half). Dividends up | Still **Lend** |
+| **Western Alliance** | Latest quarter: profit of US$293m | Still **Lend** |
+| **Hang Seng, Silicon Valley Bank, Credit Suisse** | Their High findings stay | No change |
+
+No earlier case in this log was recorded as under review at BBB- or Baa3, apart from NYCB. The older news searches were not repeated.
+
+### Partners Group fund, details
+
+- **Net yearly return since launch:** 9.4% for Class A, from 31 December 2016 to 31 March 2026. For Class I the fund gives 10 years only: 10.2%.
+- **Withdrawals, official filing of 29 October 2026:** holders asked for US$2,208.8m. The fund accepted US$728.4m, or 33%.
+- **Borrowing:** US$246m against net assets of US$13.8bn, about 2%.
+- **Condition:** the buyer accepts that money may take years to come out.
+
+### New problems found (no rule changed)
+
+| # | Type | Problem | Evidence | Proposed answer, not applied |
+|---|---|---|---|---|
+| **68** | Wrong result | The stress test cuts EBITDA by 20%. If EBITDA is negative, that makes the result better | Top Win: L16 goes from -0.18x to -0.14x in the Downside case | If EBITDA is negative, make the loss 20% bigger (35% in the Severe case) |
+| **69** | Gap | Money owed to directors has no schedule, so it all counts as due now. Banks usually ask the owners to sign that it stays in | Masonglory: US$1.97m of its debt | Leave out an owner's loan if a signed agreement ranks it behind ours. Until then it counts, and the signature is the condition |
+| **70** | Unclear | N3 for insurers says "same test as K6". Version 6 takes one-off gains out of K6, but Dixon approved that for banks only | Reading the rules | Decide if N3 follows. Until then N3 uses reported profit |
+| **71** | Gap | A fund that never closes can no longer fail the core test, even if it has lost money since launch | Reading the rules | Below 0% a year since launch, after three years or more, fails the core test |
+
+**Sources:** [WellChange, final prospectus](https://www.sec.gov/Archives/edgar/data/1990251/000121390024084652/ea0201626-09.htm), [WellChange 2024 report](https://www.sec.gov/Archives/edgar/data/1990251/000121390025044576/ea0239213-20f_wellchange.htm), [Masonglory, final prospectus](https://www.sec.gov/Archives/edgar/data/2020228/000121390025062117/ea0207245-17.htm), [Masonglory report to March 2025](https://www.sec.gov/Archives/edgar/data/2020228/000121390025069393/ea0249730-20f_masonglory.htm), [Top Win, final prospectus](https://www.sec.gov/Archives/edgar/data/2033515/000121390025028008/ea0210397-14.htm), [Top Win 2024 report](https://www.sec.gov/Archives/edgar/data/2033515/000121390025042060/ea0239805-20f_topwin.htm), [Partners Group fund, yearly report](https://www.sec.gov/Archives/edgar/data/1447247/000139834426010605/fp0098460-3_ncsr.htm), [its half-year report](https://www.sec.gov/Archives/edgar/data/1447247/000139834426021520/fp0101379-1_ncsrs.htm), [its withdrawal result](https://www.sec.gov/Archives/edgar/data/1447247/000139834426019017/fp0101556-1_sctoia.htm). Bank of East Asia and Dah Sing half-year figures are from search extracts of their results. Other figures come from the documents listed in earlier rounds.
