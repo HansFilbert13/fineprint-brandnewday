@@ -1,6 +1,6 @@
 # Finance Reference for the Goal-Based Due Diligence Agent
 
-**Hong Kong market · 30 December 2026 · Companion to PRD version 1.10**
+**Hong Kong market · 30 December 2026 · Companion to PRD version 1.11**
 
 This file joins the investment workflow, the ratios, the warning levels and the Hong Kong rules. It covers the three version 1 goals and five later instruments.
 

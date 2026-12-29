@@ -327,7 +327,7 @@ Agents save figures under exactly these names. A ratio with a missing required f
 
 **Start-up only:** `cash_balance`, `monthly_net_burn`, `net_burn_period`, `new_recurring_revenue_period`, `sales_marketing_spend`, `new_customers`, `monthly_revenue_per_customer`, `gross_margin`, `gross_margin_prior_year`, `monthly_churn`, `paying_customers`, `paying_customers_prior_year`, `fixed_commitments`, `one_off_revenue`, `customer_prepayments`, `client_money`
 
-**Banks and insurers:** `cet1_ratio`, `cet1_requirement`, `cet1_capital`, `lcr`, `nsfr`, `bad_loan_ratio`, `cost_to_income`, `return_on_equity`, `latest_quarter_profit`, `deposits`, `deposits_prior_quarter`, `uninsured_deposits`, `unrealised_bond_losses`, `solvency_ratio`, `combined_ratio`
+**Banks and insurers:** `cet1_ratio`, `cet1_requirement`, `cet1_capital`, `lcr`, `nsfr`, `bad_loan_ratio`, `cost_to_income`, `return_on_equity`, `latest_quarter_profit`, `one_off_gains`, `dividend_per_share`, `dividend_per_share_prior_period`, `deposits`, `deposits_prior_quarter`, `uninsured_deposits`, `unrealised_bond_losses`, `solvency_ratio`, `combined_ratio`
 
 **Built from other figures**
 
