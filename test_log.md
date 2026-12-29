@@ -823,7 +823,8 @@ Invented loan as fixed for round 3: HK$3m, 5 years, 6%, monthly. US$ thousand un
 | **Standard Chartered** | Latest quarter: profit of US$526m. Dividend up 37% | Still **Lend** |
 | **Bank of East Asia, Dah Sing** | Second half 2024: profits of about HK$2.5bn and HK$0.66bn (year less first half). Dividends up | Still **Lend** |
 | **Western Alliance** | Latest quarter: profit of US$293m | Still **Lend** |
-| **Hang Seng, Silicon Valley Bank, Credit Suisse** | Their High findings stay | No change |
+| **Credit Suisse** | The new K7 test also fires: loss of CHF 1.39bn in the last quarter of 2022, dividend halved from CHF 0.10 to CHF 0.05 (search extracts). K7 was already High | Still **No lend** |
+| **Hang Seng, Silicon Valley Bank** | The new K7 test wasn't run. Their High findings stay | No change |
 
 No earlier case in this log was recorded as under review at BBB- or Baa3, apart from NYCB. The older news searches were not repeated.
 
@@ -907,14 +908,14 @@ No earlier case in this log was recorded as under review at BBB- or Baa3, apart 
 | **Advance JV** (63 staff) | L16 6.7x. L17 0.55x. L18 -0.55m: Warning. T3 0.55x | **No lend** | Too recent | Partly. US$1.04m of its debt is owed to its owner, with no repayment date. If that ranks behind ours, T3 is 1.24x and it becomes Lend with conditions |
 | **GreenVector** (SME) | L16 416x, L17 2.8x, T3 4.5x. L18 Healthy. About 80% of sales go to its own affiliate | **Lend with conditions:** owner's guarantee | Operating profit fell 91% in the year to March 2026 | Yes, but nothing flagged the affiliate sales |
 | **Green Circle** (SME) | EBITDA -HK$0.2m, L16 -0.09x, L17 0.05x. Going concern doubt. Losses ten years in a row | **No lend** | Loss doubled. NYSE American began delisting it in November 2026 | Yes |
-| **JM Group** (SME) | L16 4.70x, L17 0.63x. Negative equity and going concern doubt. T3 0.65x, because HK$43.6m of trade finance counts as due | **No lend** | Profit HK$18.7m and operating cash HK$16.2m in the next year | **No.** Too harsh |
+| **JM Group** (SME) | L16 4.70x, L17 0.63x, T3 0.65x. **Without a HK$10.3m release of bad-debt provisions:** L16 1.39x, L17 0.41x, T3 0.44x. Negative equity and going concern doubt. HK$43.6m of trade finance counts as due | **No lend** | Year to September 2025, which overlaps the tested year by six months: profit HK$18.7m, of which about HK$13.8m before tax was provisions released. Operating cash HK$16.2m | Not clear |
 
 ### Banks and insurers (lender goal)
 
 | Entity | Main numbers | Decision | What happened next | Looks right? |
 |---|---|---|---|---|
-| **Nanyang Commercial Bank** | K1 14.55%, K2 213%, K3 144%, K4 2.82% (Warning), K5 34.8%, ROE 5.0% (Warning). K8 close to 0%. K9 not found. Second half profit HK$1.8bn | **Lend** | Not checked | Yes |
-| **Chong Hing Bank** | K1 15.82%, K4 3.14% impaired (Warning), K5 33.2%, ROE 3.55% (Warning). K2 and K3 don't apply: liquidity maintenance ratio 66.5%. K8 0%: its bonds held at cost are worth more than their book value. K9 not found. Second half profit HK$0.53bn | **Lend** | Moody's later cut it to Baa2. The date wasn't found | Yes |
+| **Nanyang Commercial Bank** | K1 14.55%, K2 213%, K3 144%, K4 2.82% (Warning), K5 34.8%, ROE 4.8% (Warning). K8 close to 0%. K9 not found. Second half profit HK$1.8bn | **Lend** | Not checked | Yes |
+| **Chong Hing Bank** | K1 15.82%, K4 3.14% impaired (Warning), K5 33.2%, ROE 3.55% (Warning). K2 and K3 don't apply: liquidity maintenance ratio 66.5%. K8 0%: its bonds held at cost are worth more than their book value. K9 not found. Second half profit HK$0.53bn | **Lend** | No default found. Moody's cut it one notch to Baa2, probably on 26 July 2024, before the test date (search extract): Medium, so no change | Yes |
 | **PacWest Bancorp** | K1 8.70% against 7.0% (Warning). K8 33% (Warning). K9 52% (Warning\*). K5 51% (Warning). Deposits -0.8% in the quarter | **Lend** | Shares collapsed in March 2023. Merged into Banc of California in late 2023 | **No.** Too soft |
 | **Asia Financial** | Net profit HK$647m. N1, N2 and the audit opinion not found, because its site shows an anti-robot check. Two critical questions are open, so confidence is Low | **No lend for now** | Profit rose 63% in 2025 | Not a full test |
 | **Manulife** | N1 136% on Canada's own scale (Warning). ROE 12.0%, above its cost of equity | **Lend** | Fitch affirmed it in July 2026 | Yes |
@@ -925,7 +926,7 @@ No earlier case in this log was recorded as under review at BBB- or Baa3, apart 
 |---|---|---|---|---|
 | **Samsonite**, HK$29.60 | DCF HK$99, or HK$28 at 0% growth. L8 104%: High. Only 3 usable peers | **Hold** | HK$18.52, -37% | Yes |
 | **Crystal International**, HK$3.20 | P/E 7.1x. DCF HK$6.9, 40% a year. Peers HK$9.9. No High finding | **Hold**, only because its audit opinion and share pledges couldn't be read | HK$6.18, +93% | **First share whose numbers earn a Buy** |
-| **BOC Hong Kong**, HK$31.40 | Fair P/B 2.02x, so HK$64.6. Peers' median P/B about 0.8x against its own 0.98x: methods disagree | **Hold** | HK$42.80, +36% | Too cautious |
+| **BOC Hong Kong**, HK$31.40 | Fair P/B 1.94x, so HK$62.0. Peers' median P/B about 0.8x against its own 0.98x: methods disagree | **Hold** | HK$42.80, +36% | Too cautious |
 
 ### Start-ups
 
@@ -952,7 +953,9 @@ No earlier case in this log was recorded as under review at BBB- or Baa3, apart 
 
 ### Did the rules work?
 
-**29 cases, all with one decision.** Six aren't full tests (Asia Financial, Crystal, both bonds, the new ETF and ICBC). Of the other 23, **17 look right.** The six that don't: Swire (too strict), JM (too harsh), Advance JV (partly), PacWest (too soft), BOC Hong Kong (too cautious) and Onion (too soft).
+**29 cases, all with one decision.** Six aren't full tests (Asia Financial, Crystal, both bonds, the new ETF and ICBC). Of the other 23, **17 look right.** JM isn't clear. The other five don't: Swire (too strict), Advance JV (partly), PacWest (too soft), BOC Hong Kong (too cautious) and Onion (too soft).
+
+**"What happened next" isn't always later.** For JM, GreenVector, Masonglory and Top Win, the later results cover a period that had already ended by the test date. They were published afterwards.
 
 **Round 4 isn't a clean round.** The count of clean rounds stays at zero.
 
@@ -961,12 +964,12 @@ No earlier case in this log was recorded as under review at BBB- or Baa3, apart 
 | # | Type | Problem | Seen in | Proposed fix, not applied |
 |---|---|---|---|---|
 | **68, seen again** | Wrong result | The stress test improves a negative EBITDA | Green Circle: L16 -0.09x becomes -0.07x | As above |
-| **69, confirmed** | Gap | Owners' loans with no repayment date decide the answer | Advance JV | As above |
-| **72** | **Wrong result** | T3 assumes that every loan from other lenders is repaid from cash. Trade finance and gold loans roll over against stock and unpaid invoices, and strong companies refinance | JM (No lend), Chow Tai Fook (saved by a bond sale), Swire (2 years only) | Two changes to T3. **a)** For trade and gold loans, count interest only, up to the value of the stock and unpaid invoices behind them. **b)** If L16 is 1.50x or more in the Downside case and L8 is Healthy, leave out repayments to other lenders and add a refinancing plan as a condition |
+| **69, confirmed** | Gap | Owners' loans with no repayment date decide the answer | Advance JV | Reworded: run T3, L5 and L17 with and without the owner's loan. If the core test passes only without it, the best decision is Lend with conditions, and the condition is a signed agreement ranking the owner's loan behind ours before any money goes out. If the owner won't sign, it counts in full |
+| **72** | **Wrong result** | T3 assumes that every loan from other lenders is repaid from cash. Trade finance and gold loans roll over against stock and unpaid invoices, and strong companies refinance | JM (No lend), Chow Tai Fook (saved by a bond sale), Swire (2 years only) | Two changes to T3. **a)** For trade and gold loans, count interest only, up to the value of the stock and unpaid invoices behind them. **Only if L16 is 1.00x or more,** otherwise a loss-making trader such as Top Win would pass. **b)** If L16 is 1.50x or more in the Downside case and L8 is Healthy, leave out repayments to other lenders and add a refinancing plan as a condition |
 | **73** | Wrong result | K9's Warning doesn't count towards "three Warnings make one High" | PacWest. Western Alliance in round 2 had the same pattern | Let K9's Warning count. Both would become Lend with conditions |
 | **74** | Gap | Nothing asks how much is sold to companies under the same owner | GreenVector: about 80% of sales, then profit fell 91% | Show the share for every borrower. Above half is High |
 | **75** | Gap | A private company just above 50 staff counts as corporate, so no rule asks for its owner's guarantee, though every bank asked for one | Advance JV | Ask for it from any unlisted company run by its owner |
-| **76** | Poor judgement | The fair price-to-book formula has no floor, and a low beta doubles the value | BOC Hong Kong: 6.8% gives HK$64.6, 8% gives HK$48.6 | Use the same 8% floor as the DCF |
+| **76** | Poor judgement | The fair price-to-book formula has no floor, and a low beta raises the value by about a third | BOC Hong Kong: 6.8% gives HK$62.0, 8% gives HK$46.6 | Use the same 8% floor as the DCF |
 | **77** | Gap | Falling sales in the latest quarter raise no finding for a start-up | Onion | A fall against the same quarter last year is a Warning |
 
 **Evidence on older open points**
@@ -993,3 +996,12 @@ No earlier case in this log was recorded as under review at BBB- or Baa3, apart 
 | **Tencent before working capital** | Working capital added RMB19.2bn in 2023 and took RMB18.5bn in 2022. Without it, cash flow rose 38%, not 89%, so the latest year is used. Value HK$326 against a price of HK$288.90, or 14.4% a year. Still **Hold**, because there is only one method |
 | **Official rules not rechecked before** | Nine topics read again at the source, and trading costs from search extracts. All hold. Listed in C4 of the reference |
 | **Would the proposed T3 change (72b) let a weak borrower through?** | No. None of the borrowers that later failed or got No lend by the core test would pass it: Country Garden, Cathay in 2020, New World, Emperor and Shui On all have L16 below 1.50x in the Downside case |
+
+## Second review of rounds 3 and 4 (30 December 2026)
+
+Two independent checks read the log, the reference and the review pack again. **No decision changed under version 6.** The corrections are already in the tables above:
+
+- **JM Group:** its profit came mostly from releasing bad-debt provisions, which the first write-up missed. Rule A2.1 asks for both figures.
+- **Proposal 72a** would also have let Top Win through, a trader with negative EBITDA. It now needs L16 of 1.00x or more.
+- **Proposal 69** didn't say which figure decides. It now does.
+- **BOC Hong Kong and Nanyang:** return on equity now leaves out payments to holders of the banks' additional capital.

@@ -1485,7 +1485,7 @@ The CET1 figure comes from the results call and the two AIA amounts from a summa
 
 Updated after round 4.
 
-- **Lender:** L10, L14, L15, and the bank statement method. T1 to T4 and L18 were tested on real SME accounts with invented loans, not on a real loan request
+- **Lender:** L10, L12, L14, L15, and the bank statement method. T1 to T4 and L18 were tested on real SME accounts with invented loans, not on a real loan request
 - **Listed equity:** E8 (no pledge data was found) and the theoretical ex-rights price. No share has earned a Buy yet. Crystal International's figures would, once its audit opinion is read (test log, round 4)
 - **Start-up:** S3 with real customer data, M2 and M3
 - **Funds and alternatives:** tracking error, Sharpe, drawdown and IRR from cash flows. The information ratio was checked against one published figure (-1.49, ours -1.51 from rounded inputs)
@@ -1584,14 +1584,14 @@ Expected results under the current rules. **These cases shaped the rules, so the
 | # | What the tests showed | Proposed fix |
 |---|---|---|
 | **68** | Cutting a **negative** EBITDA by 20% makes the stress result better (Top Win, Green Circle) | Make a loss 20% bigger, or 35% in the Severe case |
-| **69** | Money owed to directors or owners has no repayment date, so it all counts as due (Masonglory, Advance JV) | Leave it out if a signed agreement ranks it behind our loan. Until then, the signature is the condition |
+| **69** | Money owed to directors or owners has no repayment date, so it all counts as due (Masonglory, Advance JV) | Run T3, L5 and L17 with and without the owner's loan. If the core test passes only without it, the best decision is Lend with conditions, and the condition is a signed agreement ranking the owner's loan behind ours before any money goes out. If the owner won't sign, it counts in full |
 | **70** | It isn't clear if N3 leaves out one-off gains, as K6 now does | Treat N3 the same way |
 | **71** | A fund that never closes can't fail the core test | A negative yearly return since launch, after three years or more, fails it |
-| **72** | T3 assumes every other loan is repaid from cash. It rejected JM Group, a profitable trader, and limited Swire Properties, rated A2, to 2 years | **a)** For trade and gold loans, count interest only, up to the value of the stock and unpaid invoices behind them. **b)** If L16 is 1.50x or more in the Downside case and L8 is Healthy, leave out repayments to other lenders and add a refinancing plan as a condition |
+| **72** | T3 assumes every other loan is repaid from cash. It counted all of JM Group's and Chow Tai Fook's trade and gold loans as due, and limited Swire Properties, rated A2, to 2 years | **a)** For trade and gold loans, count interest only, up to the value of the stock and unpaid invoices behind them, and only if L16 is 1.00x or more. **b)** If L16 is 1.50x or more in the Downside case and L8 is Healthy, leave out repayments to other lenders and add a refinancing plan as a condition |
 | **73** | K9's Warning doesn't count towards three Warnings, so PacWest got **Lend** weeks before its shares collapsed | Let it count |
 | **74** | Nothing asks how much is sold to companies under the same owner (GreenVector, about 80%) | Show the share. Above half is High |
 | **75** | A private company with just over 50 staff isn't asked for its owner's guarantee (Advance JV) | Ask any unlisted company run by its owner |
-| **76** | Fair price-to-book has no lowest rate. A low beta doubled the value of BOC Hong Kong | Use the DCF's 8% floor |
+| **76** | Fair price-to-book has no lowest rate. A low beta raised the value of BOC Hong Kong by about a third, to HK$62.0 against HK$46.6 at 8% | Use the DCF's 8% floor |
 | **77** | Falling sales in the latest quarter raise no finding for a start-up (Onion) | A fall against the same quarter last year is a Warning |
 
 **Finance reviewers**
