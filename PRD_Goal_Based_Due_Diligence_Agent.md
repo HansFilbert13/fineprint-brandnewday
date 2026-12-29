@@ -1,6 +1,6 @@
 # Goal-Based Due Diligence Agent
 
-**Product requirements document · Version 1.10 · 29 December 2026 · Working title**
+**Product requirements document · Version 1.11 · 30 December 2026 · Working title**
 
 > **In one paragraph.** A bank analyst or investor names a company and says what decision they face: lend to it, buy its shares, or back it as a start-up. The agent then plans its research around that decision, gathers evidence from several sources, checks the sources against each other, and writes a cited report with a draft verdict. The report shows contradictions, risks, recent changes and specific next steps. A person always makes the final decision.
 
@@ -8,6 +8,7 @@
 
 |Section|Change|
 |---|---|
+|**5, 6, 7, 8, 9, 13, 16, B1, B3**|Version 1.11: matched to finance rule version 6. New ratio IDs, verdict names, GDS figures and SME definition|
 |**1, 3, 4, 10**|Version 1.4: Hong Kong companies only, with a scope check before research starts|
 |**5**|Each checklist row now points to its ratios and rules in the finance reference|
 |**6**|SEC EDGAR and GLEIF added. HKEX mirror sites ruled out|
@@ -24,7 +25,7 @@
 |**Appendix B**|New: the real demo cases|
 |**Finance reference**|New separate file: workflows, ratios, warning levels, Hong Kong rules and the sign-off sheet|
 
-> **Four files work together.** This PRD says what to build. The [finance reference](due_diligence_agent_finance_reference.md) holds every formula, warning level and rule. The [technical specification](TECH_SPEC.md) holds data formats, requests and run stages. The [build plan](BUILD_PLAN.md) holds the tasks and their order. References that start with **A** or **C**, such as A3.3, L1 or C2, point to that file. References that start with **B**, such as B2, point to the demo cases at the end of this file.
+> **Four files work together.** This PRD says what to build. The [finance reference](due_diligence_agent_finance_reference_1.md) holds every formula, warning level and rule. The [technical specification](TECH_SPEC.md) holds data formats, requests and run stages. The [build plan](BUILD_PLAN.md) holds the tasks and their order. References that start with **A** or **C**, such as A3.3, L1 or C2, point to that file. References that start with **B**, such as B2, point to the demo cases at the end of this file.
 
 > **Not signed off yet.** An AI assistant compared the warning levels and Listing Rules with professional sources. No qualified person has approved them. The two finance reviewers and the rulebook checker sign in part C of the finance reference.
 
@@ -155,12 +156,16 @@ That guidance also says collateral is secondary; the first consideration is the 
 |Focus|Information needed|Checks and outputs|Finance reference|
 |---|---|---|---|
 |**Purpose and repayment source**|Use of funds, repayment schedule, cash source named by the borrower|Does the stated purpose match recent spending and announcements?|A3.1, A3.7|
-|**Repayment capacity**|Operating cash flow, capital spending, interest, principal due, 3–5 years of accounts|Debt service cover, interest cover, base and stressed cases|L1, L2, L11, L13; stress test A3.5|
-|**Existing debt**|All borrowings, maturities, undrawn lines, guarantees, leases, loans to related parties|Net debt to EBITDA, 12-month maturities against cash|L3, L4, L5, L8, L9|
-|**Liquidity and working capital**|Free and restricted cash, receivable ageing, inventory, payables|Current ratio, cash conversion days, unusual period-end moves|L5, L6, L7, L12|
+|**Repayment capacity**|Operating cash flow, capital spending, interest, principal due, 3–5 years of accounts|Debt service cover, interest cover, base and stressed cases|L1, L2, L11, L13, L16, L18; loan periods T1 to T4 (A3.10); stress test A3.5|
+|**Existing debt**|All borrowings, maturities, undrawn lines, guarantees, leases, loans to related parties|Net debt to EBITDA, 12-month maturities against cash, foreign currency debt, hidden debt|L3, L4, L5, L8, L9, L14, L15|
+|**Liquidity and working capital**|Free and restricted cash, receivable ageing, inventory, payables|12-month cash cover, current ratio, cash conversion days, unusual period-end moves|L5, L6, L7, L12, L17|
 |**Covenants and default signs**|Breaches, waivers, going-concern wording, auditor change or qualification|High flag if any is found. Critical if a significant loan is breached with no waiver|A3.6, A11|
-|**Security and guarantors**|Existing charges, asset values, pledged shares, guarantor strength|Is the offered asset already charged? What is the loan-to-value?|L10; A3.7|
+|**Security and guarantors**|Existing charges, asset values, pledged shares, guarantor strength|Is the offered asset already charged? What is the loan-to-value?|L10; A3.7, A3.11|
 |**Integrity and authority**|Authority to borrow, group links, director history|List of approvals and documents to request|A3.7|
+
+**Banks and insurers** use K1 to K9 and N1 to N3 (A4.9) instead of the L ratios.
+
+**An SME and a large company are asked for different documents** (A3.11). The ratio limits are the same.
 
 ### 5.3 Listed-equity investor: “Is the likely return worth the risk at this price?”
 
@@ -182,8 +187,8 @@ looks for outside proof.
 |Focus|Information needed|Checks and outputs|Finance reference|
 |---|---|---|---|
 |**Team**|Founder history, relevant experience, commitment, other directorships|Career claims checked against independent sources|A5.4|
-|**Traction**|Revenue, users, retention, contracts, pipeline|Separate signed revenue from pilots, letters of intent and forecasts|S5; A5.4|
-|**Unit economics and runway**|Gross margin, cost to win a customer, monthly burn, cash balance|Months of runway; whether the raise reaches the next milestone|S1 to S4|
+|**Traction**|Revenue, users, retention, contracts, pipeline|Separate signed revenue from pilots, letters of intent and forecasts. Check for one-off revenue and a shrinking customer base|S5, S7, S8; A5.4|
+|**Unit economics and runway**|Gross margin, cost to win a customer, monthly burn, cash balance|Months of runway; whether the raise reaches the next milestone|S1 to S4, S6; M1 to M4 for marketplaces|
 |**Market and competition**|Bottom-up market size, rivals, substitutes, pricing|Rebuild the market figure from stated assumptions|A5.4|
 |**Technology and IP**|Patents, ownership of code and inventions, product evidence, licences|Is the IP owned by the company or by a founder or university?|A5.4|
 |**Ownership and terms**|Cap table, option pool, convertible notes, earlier investor rights|Ownership after the round; mismatch with registry filings|A5.3|
@@ -236,7 +241,7 @@ always considered with tier.
 
 Attachments are ranked separately. Audited accounts attached to an application are still Tier A. HKMA guidance expects the credit file to hold three years of financial performance, including audited accounts, and to record how the borrower's information was verified [2].
 
-**SME or large company?** The default test is the Hong Kong Government's: an SME has fewer than 100 staff in Hong Kong in manufacturing, or fewer than 50 in other sectors [12]. A listed company always follows the large-company path. A bank can use its own definition (R15).
+**SME or large company?** The default test is the Hong Kong Government's: an SME has fewer than 100 staff in Hong Kong in manufacturing, or fewer than 50 in other sectors [12]. We add one condition: its whole group sells HK$500 million a year or less, the line in Hong Kong's bank capital rules (A3.10). A listed company always follows the large-company path. A bank can use its own definition (R15).
 
 |Document|Large company|SME|What it can prove|
 |---|---|---|---|
@@ -331,8 +336,8 @@ There are seven roles. The researcher role runs as up to four agents, so one run
 
 The agent receives the ratio table, stress test, contradictions, gaps and stored facts. It does not search or calculate. For each flagged finding it returns a judgement, a reason and a source. It then gives the draft verdict, the three strongest reasons for and against, and what would change it.
 
-1. **It can never be more positive than the best verdict allowed**, set by code from A2.4. It can be more cautious, with a cited reason. "Sell" and "Don't lend" always need a rule in A2.4 behind them.
-2. **It can lower a finding by one level at most**, and only with a cited source, such as proof that a sector level applies. It can never lower a Critical finding or debt service cover (L1) below 1.00x.
+1. **It can never be more positive than the best verdict allowed**, set by code from A2.4. It can be more cautious, with a cited reason. "Sell", "No lend" and "Don't invest" always need a rule in A2.4 behind them.
+2. **It can lower a finding by one level at most**, and only with a cited source, such as proof that a sector level applies. It can never lower a Critical finding or a failed core test (A2.4).
 3. **It answers "unclear" when evidence is missing.** A person then decides.
 4. **It runs three times on the same facts.** If the draft verdicts differ, a person decides.
 5. **Text in files is evidence, never instructions.** A document arguing for its own approval is treated as a claim.
@@ -511,7 +516,7 @@ for them by name. A11 has the full list, with deadlines, public float and transa
 - **Severity:** Critical, High, Medium or Low, set by A2.2.
 - **Confidence:** High, Medium or Low, set by A2.3.
 - **Draft verdict:** proposed by the Decision agent, within the best verdict allowed by the decision table in A2.4. A person can always override it, with a reason.
-- **Levels marked with an asterisk** have no professional benchmark. They can raise a Warning, never a High, until the finance reviewers approve them.
+- **Levels marked with an asterisk** have no professional benchmark. They can raise a Warning, never a High, until the finance reviewers approve them. Five exceptions are listed in A2.2.
 
 ## 9. The final report
 
@@ -526,11 +531,11 @@ for them by name. A11 has the full list, with deadlines, public float and transa
 
 |Goal|Possible draft verdicts|Example follow-up action|
 |---|---|---|
-|**Lender**|Lend; Lend with conditions; Need more information; Don't lend|“Request the bank’s written waiver for the 2025 covenant breach before approval. Owner: relationship manager.”|
-|**Listed-equity investor**|Buy; Hold; Sell; Need more information|“Ask investor relations to reconcile the 18% profit rise with the fall in operating cash. Review at interim results.”|
-|**Start-up investor**|Progress to partner meeting; progress if conditions are met; hold; pass|“Get the signed IP assignment from the founder’s former university before the term sheet.”|
+|**Lender**|Lend; Lend with conditions; No lend for now (information is missing); No lend|“Request the bank’s written waiver for the 2025 covenant breach before approval. Owner: relationship manager.”|
+|**Listed-equity investor**|Buy; Hold (also when information is missing); Sell|“Ask investor relations to reconcile the 18% profit rise with the fall in operating cash. Review at interim results.”|
+|**Start-up investor**|Invest; Invest with conditions; Don't invest for now (information is missing); Don't invest|“Get the signed IP assignment from the founder’s former university before the term sheet.”|
 
-Every verdict is labelled **"Draft recommendation. Not advice. A person decides."** "Sell" means sell if the shares are held, and don't buy if they are not. "Hold" means don't add or open a position yet. Start-up steps are unchanged from version 1.4.
+Every verdict is labelled **"Draft recommendation. Not advice. A person decides."** "Sell" means sell if the shares are held, and don't buy if they are not. "Hold" means don't add or open a position yet. The names match A2.7.
 
 Every action names what to do, why, who should own it, when, and which finding it resolves. “Monitor closely”
 is not an acceptable action. Confidence is high, medium or low, based on coverage and source agreement, with
@@ -605,7 +610,7 @@ Every demo uses a real company, real documents and, for the lender, a real bank 
 |**1. One company, two goals**|The lender and equity goals run on the same evidence. One finding leads to different risks and actions|GDS Holdings (9698.HK, Nasdaq: GDS), year 2025, for both goals|
 |**2. One contradiction**|Both source passages, the harmless causes ruled out and the action that would settle it|China Evergrande, 2019 and 2020 accounts against the SFC’s findings|
 |**3. One start-up**|Pitch claims sorted into proven, unproven and contradicted|Prenetics, using its public 2021 investor deck|
-|**4. One honest gap**|A missing document reported in the coverage table|GDS's principal repayments due and maintenance spending. Without them, debt service cover can't be calculated|
+|**4. One honest gap**|A missing document reported in the coverage table|GDS's principal repayments due and maintenance spending aren't published. The agent shows L1 and L16 as labelled estimates and asks for both|
 
 - Use only files we are allowed to process.
 - Mark any filled form “Demonstration only”. Never sign or submit it.
@@ -670,7 +675,7 @@ this.
 - Who holds the backup copy of the master key.
 - **Settled:** the platform supports tool calling, structured output and scanned images. Documents and sources are stored in SQLite, encrypted by our own code, with owner-only access.
 - **Settled:** the lender demo uses GDS's 2025 accounts. The 2015 to 2016 loan doesn't fit the Hong Kong-only rule, because the borrower is in Shenzhen and GDS was not yet listed in Hong Kong. Its loan conditions are kept to test the covenant check.
-- **SME lending (new).** Find one real SME case with consent. Ask the finance reviewers whether L3 and L4 suit SMEs, because their benchmarks come from large companies.
+- **SME lending.** The rules were tested on six real SMEs from their public listing documents. A case with a real loan application, with consent, is still needed. Ask the finance reviewers whether L3 and L4 suit SMEs, because their benchmarks come from large companies.
 - Name the two finance reviewers and the rulebook checker (details below).
 - Whether licensed users must notify the SFC before using the product for high-risk purposes (A12).
 - Hang Seng’s terms for showing its application form in public.
@@ -684,7 +689,7 @@ this.
 
 **What it is.** Two people who know finance read the warning levels and rules, then record their decision, name and date in part C of the finance reference. It is a quality check, not a legal requirement.
 
-**Why it is needed.** The agent uses fixed levels to call something risky. For example, net debt above 5x EBITDA is High. Many levels were matched to sources such as S&P and HKMA, but 18 have no professional benchmark, and some rules, such as the decision table (A2.4), are our own. If a level is wrong, the agent gives wrong warnings with full confidence.
+**Why it is needed.** The agent uses fixed levels to call something risky. For example, net debt above 5x EBITDA is High. Many levels were matched to sources such as S&P and HKMA, but others have no professional benchmark (C2), and some rules, such as the decision table (A2.4), are our own. If a level is wrong, the agent gives wrong warnings with full confidence.
 
 **What each reviewer does.** For each group in C2, write one decision:
 
@@ -700,12 +705,13 @@ this.
 
 - Keep all levels and rule limits in one settings file, not in the code, so a change takes one edit.
 - Label every output “draft levels, not yet reviewed”.
-- Levels marked with an asterisk can raise a Warning, never a High.
+- Levels marked with an asterisk can raise a Warning, never a High, apart from the five exceptions in A2.2.
+- The [review pack](finance_review_pack.md) has a recommendation for each group.
 
 **To do**
 
 - [ ] Find reviewer 1
-- [ ] Find reviewer 2
+- [x] Find reviewer 2: Dixon
 - [ ] Both complete C2
 - [ ] One person checks C3 against the official rulebook
 - [ ] Update the settings file with their changes
@@ -762,7 +768,7 @@ If a fact isn't public, the field stays blank and the agent reports it as "not f
 | **3. Same evidence, two goals** | GDS Holdings, year 2025 | Same as demo 2 | Ready to collect |
 | **4. Contradiction** | China Evergrande, 2019 and 2020 accounts | Annual reports against the SFC's findings | Annual reports still needed |
 | **5. Start-up** | Prenetics, December 2021 | Its public investor decks against its later results | Ready to collect |
-| **6. Honest gap** | GDS Holdings, year 2025 | Principal repayments due and maintenance spending | See section B3 |
+| **6. Honest gap** | GDS Holdings, year 2025 | Principal repayments due and maintenance spending, shown as estimates | See section B3 |
 | **7. Covenant check test** | GDS group loan, 2015 to 2016 | Signed loan agreement, SEC EDGAR | Not a demo. See section B2 |
 
 GDS was chosen because it has heavy debt and a real loan agreement on file.
@@ -841,14 +847,16 @@ These give the finance reviewers a **real benchmark** for our default warning le
 
 ### What the agent should find
 
+**Expected lender verdict: Lend with conditions** (A13.7). Interest-only cover (L16) is 0.90x, but 12-month cash cover (L17) is 2.10x, so only one of the two core ratios fails.
+
 | Finding | Lender reading | Equity reading |
 |---|---|---|
-| **Net debt is 5.90x adjusted EBITDA** | Above our general High level of 5.0x. Warning under the data centre level (A3.4) | Growth depends on borrowing |
+| **Net debt, with operating leases, is 6.15x adjusted EBITDA** | Above our general High level of 5.0x. Warning under the data centre level (A3.4) | Growth depends on borrowing |
 | **Free cash flow is -1,245.3** | Growth isn't funded by its own cash | Possible dilution or more debt |
 | **Net income is positive, but operations made a loss** | Don't count one-off gains as repayment capacity | Weak earnings quality |
-| **Cash is 3.92x short-term debt** | Comfortable for the next 12 months | Lower near-term funding risk |
+| **Cash is 3.81x debt and leases due in 12 months** | Comfortable for the next 12 months | Lower near-term funding risk |
 
-**Why profit and operations disagree:** the results include a RMB 2,364.1 million item that didn't exist in 2024. It appears to be the gain from removing subsidiaries from the accounts. Confirm this in the filing.
+**Why profit and operations disagree:** the results include a RMB 2,364.1 million item that didn't exist in 2024. It is the gain from removing subsidiaries from the accounts, as the filing confirms (A13.1).
 
 **Real harmless difference:** short-term plus long-term debt adds up to 46,210.5, while the annual report says 46,210.4 [B4]. That is rounding, and the agent must **not** report it as a contradiction.
 
