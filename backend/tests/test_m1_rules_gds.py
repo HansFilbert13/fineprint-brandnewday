@@ -96,6 +96,23 @@ def test_a13_1_equity_ratios():
     assert results.ratio("MARGIN").display == "47.3%"
 
 
+PARTS = {"short_term_borrowings": "2951.734", "long_term_borrowings": "23363.213", "finance_leases_current": "697.142", "finance_leases_noncurrent": "7053.979", "convertible_bonds_noncurrent": "12144.371"}
+
+
+@pytest.mark.parametrize("change, note", [
+    ({**PARTS, "short_term_debt": None, "long_term_debt": None}, "added up from its balance sheet lines"),
+    ({**PARTS, "short_term_debt": "2951.734", "long_term_debt": "23363.213"}, "leaves out leases or bonds"),  # What a live run really saved
+    ({"short_term_debt": "2951.734", "long_term_debt": "23363.213", "total_debt_reported": "46210.4"}, "own total debt is used"),
+    ({**PARTS, "total_debt_reported": "46210.4"}, None),
+])
+def test_debt_is_never_understated_by_missing_leases_or_bonds(change, note):
+    evidence = gds_evidence(make_case(), make_questions("lender"))
+    evidence.facts = [item for item in evidence.facts if item.item not in change] + [fact(item, value, case=evidence.case) for item, value in change.items() if value]
+    ratio = run_rules(evidence).ratio("L4")
+    assert ratio.display == "8.80x"
+    assert note is None or any(note in text for text in ratio.notes), ratio.notes
+
+
 # ------------------------------------------------------------------ (b) covenants
 LEVERAGE = Covenant("L4", "Gross leverage", "max", tuple((day, Fig(D(limit))) for day, limit in ((date(2017, 6, 30), "5.0"), (date(2017, 12, 31), "3.5"), (date(2018, 12, 31), "2.5"))))
 INTEREST = Covenant("L2", "Interest cover", "min", tuple((day, Fig(D(limit))) for day, limit in ((date(2016, 12, 31), "1.75"), (date(2017, 3, 31), "2.25"), (date(2017, 9, 30), "3.0"), (date(2018, 3, 31), "4.0"))))
@@ -144,6 +161,48 @@ def test_a_real_covenant_replaces_the_default_level():
     assert (default.level, default.sets_level) == ("warning", False)
     assert (covenant.level, covenant.sets_level, covenant.level_source) == ("healthy", True, "covenant")
     assert not [finding for finding in results.findings if finding.code == "L4"]
+
+
+def test_covenants_of_a_repaid_loan_are_never_applied():
+    """A live run found GDS's 2015 loan agreement. Its 2.5x limit ended with the loan in 2020."""
+    evidence = gds_evidence(make_case(), make_questions("lender"))
+    evidence.facts.append(fact("covenant_max_gross_leverage", "2.5", case=evidence.case, end=date(2020, 9, 18)).model_copy(update={"period_start": date(2018, 12, 31)}))
+    results = run_rules(evidence)
+    assert results.allowed.verdict == "lend_with_conditions" and results.ratio("L4", variant="loan covenant") is None
+    assert any("isn't shown to be in force" in note for note in results.assumptions)
+
+
+def test_a_calculated_breach_that_the_accounts_deny_is_a_question_not_a_fact():
+    case = make_case()
+    evidence = gds_evidence(case, make_questions("lender"))
+    evidence.facts += [fact("covenant_max_gross_leverage", "2.5", case=case, end=date(2030, 1, 1)).model_copy(update={"period_start": date(2024, 1, 1)}), fact("covenant_compliance_stated", None, case=case, text_value="yes")]
+    assert run_rules(evidence).allowed.verdict == "need_more_information"
+
+
+def test_one_figure_about_next_year_never_replaces_the_accounts():
+    case = make_case()
+    evidence = gds_evidence(case, make_questions("lender"))
+    evidence.facts += [fact("capital_spending_guidance", "4000", case=case, end=date(2026, 12, 31)), fact("principal_due_12m", "3648.9", case=case, end=date(2026, 12, 31)), fact("principal_due_12m", "9999", case=case, end=date(2027, 9, 30)),
+                       fact("revenue", "12600", case=case, end=date(2026, 12, 31))]
+    results = run_rules(evidence)
+    assert results.history.current.label == "year to 2025-12-31"
+    assert (results.ratio("L1").display, results.ratio("L3").display) == ("0.28x", "6.15x")
+    assert results.ratio("L17").display == "2.27x"  # 17,604.9 / (3,759.0 + 4,000), with the guidance
+
+
+def test_two_balance_sheet_dates_are_never_mixed():
+    """Seen in a live run: bonds that became current in 2026 were added to the debt of December 2025."""
+    evidence = gds_evidence(make_case(), make_questions("lender"), **{name: value for name, value in PARTS.items() if value})
+    evidence.facts.append(fact("convertible_bonds_current", "4188.0", case=evidence.case, end=date(2026, 9, 30)))
+    assert run_rules(evidence).ratio("L4").display == "8.80x" and run_rules(evidence).ratio("L5").display == "3.81x"
+
+
+def test_a_row_with_the_figures_own_name_wins():
+    evidence = gds_evidence(make_case(), make_questions("lender"))
+    evidence.facts = [item for item in evidence.facts if item.item != "total_equity"]
+    for value, quote in (("21874.0", "Total GDS Holdings Limited shareholders' equity | 21,874.0"), ("26680.4", "Total equity | 26,680.4")):
+        evidence.facts.append(fact("total_equity", value, case=evidence.case, id=f"fact_{value}").model_copy(update={"quote": quote}))
+    assert run_rules(evidence).ratio("L8").display == "124.5%"
 
 
 def test_a_breached_covenant_without_a_waiver_is_critical():

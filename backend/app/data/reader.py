@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import io
 import re
+import warnings
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -20,6 +22,10 @@ _UNZIPPED_LIMIT = 600 * 1024 * 1024
 
 class Unreadable(Exception):
     """The file can't be read. The message is shown in the document list."""
+
+
+class Unsupported(Unreadable):
+    """Not a kind of file that is accepted at all, so it isn't stored."""
 
 
 @dataclass
@@ -50,24 +56,24 @@ def real_type(content: bytes) -> str:
                 infos = archive.infolist()
                 names = {info.filename for info in infos}
                 if sum(info.file_size for info in infos) > _UNZIPPED_LIMIT or len(infos) > 20000:
-                    raise Unreadable("This file unpacks to an unsafe size")
+                    raise Unsupported("This file unpacks to an unsafe size")
         except zipfile.BadZipFile as error:
             raise Unreadable("This file is damaged") from error
         if any(name.lower().endswith("vbaproject.bin") for name in names):
-            raise Unreadable("This file contains macros. Save it without macros and upload it again")
+            raise Unsupported("This file contains macros. Save it without macros and upload it again")
         for kind, part in _PARTS.items():
             if part in names:
                 return kind
     if content[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
         raise Unreadable("This is an old Office file or is password-protected. Save it as DOCX, XLSX or PPTX without a password")
-    raise Unreadable("Only PDF, DOCX, XLSX and PPTX files can be read")
+    raise Unsupported("Only PDF, DOCX, XLSX and PPTX files can be read")
 
 
 def read_file(content: bytes, transcribe: Transcriber | None = None) -> ReadResult:
     if not content:
-        raise Unreadable("This file is empty")
+        raise Unsupported("This file is empty")
     if len(content) > config()["limits"]["upload_mb"] * 1024 * 1024:
-        raise Unreadable(f"This file is larger than {config()['limits']['upload_mb']} MB")
+        raise Unsupported(f"This file is larger than {config()['limits']['upload_mb']} MB")
     kind = real_type(content)
     try:
         pages = {"pdf": lambda: _pdf(content, transcribe), "docx": lambda: _docx(content), "xlsx": lambda: _xlsx(content), "pptx": lambda: _pptx(content)}[kind]()
@@ -78,8 +84,7 @@ def read_file(content: bytes, transcribe: Transcriber | None = None) -> ReadResu
     if not any(page.text.strip() for page in pages):
         scanned = any(page.scanned for page in pages)
         return ReadResult(kind, pages, "The pages are scanned and their words couldn't be read" if scanned else "No text was found in this file")
-    missing = sum(1 for page in pages if page.scanned and not page.text.strip())
-    return ReadResult(kind, pages, None if not missing else None)
+    return ReadResult(kind, pages)
 
 
 # ------------------------------------------------------------------ PDF
@@ -108,8 +113,11 @@ def _pdf(content: bytes, transcribe: Transcriber | None) -> list[ReadPage]:
     if scans:
         for index, image in _pictures(content, scans[: limits["scanned_pages_per_document"]]):
             pages[index].scanned, pages[index].image = True, image
-            if transcribe:
-                pages[index].text = transcribe(image).strip() or pages[index].text
+        if transcribe:
+            pictures = [pages[index] for index in scans if pages[index].image]
+            with ThreadPoolExecutor(config()["model_call"]["concurrency"]) as pool:
+                for page, words in zip(pictures, pool.map(transcribe, [page.image for page in pictures])):
+                    page.text = words.strip() or page.text
         for index in scans[limits["scanned_pages_per_document"]:]:
             pages[index].scanned = True
     return pages
@@ -217,16 +225,18 @@ _BLOCKS = {"p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "section"
 
 def html_blocks(content: bytes | str) -> list[str]:
     """Text blocks in reading order. Tables keep their rows, and \\f marks a page break."""
-    from bs4 import BeautifulSoup, Comment, NavigableString, Tag
+    from bs4 import BeautifulSoup, Comment, NavigableString, Tag, XMLParsedAsHTMLWarning
 
-    soup = BeautifulSoup(content, "lxml")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)  # SEC inline XBRL is XHTML, and reads correctly as HTML
+        soup = BeautifulSoup(content, "lxml")
     for tag in soup(["script", "style", "noscript", "template", "svg", "iframe", "ix:header", "head"]):
         tag.decompose()
     blocks: list[str] = []
     line: list[str] = []
 
     def finish() -> None:
-        text = re.sub(r"\s+", " ", "".join(line)).strip()
+        text = re.sub(r"\s+", " ", _INVISIBLE.sub("", "".join(line))).strip()
         line.clear()
         if text:
             blocks.append(text)
@@ -274,12 +284,15 @@ def html_pages(content: bytes | str) -> list[ReadPage]:
 
 
 # ------------------------------------------------------------------ shared
+_INVISIBLE = re.compile("[\u200b\u200c\u200d\u2060\ufeff\u00ad]")  # SEC tables hold thousands of these
+
+
 def table_text(rows: list[list[str]]) -> str:
     """One line for each row, with empty cells left out and split brackets or currency signs joined: ( | 55.8 | ) becomes (55.8)."""
     lines = []
     for row in rows:
         cells: list[str] = []
-        for cell in (re.sub(r"\s+", " ", cell).strip() for cell in row):
+        for cell in (re.sub(r"\(\s+(?=[\d.])|(?<=[\d%])\s+(?=\))", lambda gap: gap.group(0).strip(), re.sub(r"\s+", " ", _INVISIBLE.sub("", cell)).strip()) for cell in row):
             if not cell or (cells and cell == cells[-1] and not re.search(r"\d", cell)):
                 continue  # Merged cells repeat their words
             if cells and (re.fullmatch(r"[)%\]]+", cell) or re.fullmatch(r"[($\[]|US\$|HK\$|RMB|¥", cells[-1]) and re.match(r"[\d(.-]", cell)):

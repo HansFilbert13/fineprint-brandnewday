@@ -74,6 +74,7 @@ def compare(first: list[Fact], second: list[Fact], rates: dict[tuple[str, str], 
     restated = any(fact.restated for fact in both) and not all(fact.restated for fact in both)
     check("restatement", not restated, "One figure was restated" if restated else "Neither figure is marked as restated")
 
+    check("translation", True, "Figures aren't changed by translation")
     difference = abs(totals[0] - totals[1])
     larger = max(abs(total) for total in totals)
     relative = difference / larger if larger else Decimal(0)
@@ -96,3 +97,16 @@ def compare(first: list[Fact], second: list[Fact], rates: dict[tuple[str, str], 
     if restated:
         return Comparison(False, True, "restatement", difference, relative, checks, "Explained by a restatement")
     return Comparison(False, False, None, difference, relative, checks, f"A real difference of {(relative * 100).quantize(Decimal('0.01'))}%")
+
+
+def compare_words(facts: list[Fact], translated: bool) -> list[HarmlessCheck]:
+    """The same seven causes for a conflict in words, as far as code can check them."""
+    scopes, periods = {fact.scope for fact in facts}, {fact.period_end for fact in facts if fact.period_end}
+    not_a_figure = "Doesn't apply: the conflict isn't between two figures"
+    return [
+        HarmlessCheck(cause="period", ruled_out=len(periods) <= 1, result="No difference in period was recorded" if len(periods) <= 1 else f"The passages cover different dates: {', '.join(sorted(map(str, periods)))}"),
+        HarmlessCheck(cause="scope", ruled_out=len(scopes) <= 1, result="Same scope" if len(scopes) <= 1 else f"Different scopes: {', '.join(sorted(scopes))}"),
+        HarmlessCheck(cause="translation", ruled_out=not translated, result="The passages are in different languages, so check the wording" if translated else "Both passages are in the same language"),
+        HarmlessCheck(cause="restatement", ruled_out=not any(fact.restated for fact in facts), result="A passage is marked as restated" if any(fact.restated for fact in facts) else "Neither passage is marked as restated"),
+        *(HarmlessCheck(cause=cause, ruled_out=True, result=not_a_figure) for cause in ("currency", "unit", "rounding")),
+    ]

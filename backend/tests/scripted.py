@@ -24,7 +24,7 @@ def accounts_html(extra: str = "") -> bytes:
 
 
 def edgar(extra: str = "") -> FakeEdgar:
-    return gds_edgar(files={**gds_edgar().files, "gds.htm": accounts_html(extra)})
+    return gds_edgar(files={**gds_edgar().files_by_name, "gds.htm": accounts_html(extra)})
 
 
 GLEIF = FakeGleif([GDS_GLEIF])
@@ -53,6 +53,12 @@ class ScriptedModels:
         play = agent.split("_run_")[0] if agent.startswith("decision") else "writer" if agent.startswith("writer_") else agent
         return getattr(self, play)(ctx, agent, messages, turn)
 
+    def structured(self, ctx, agent, role, messages, answer):
+        """The event checker. A passage that says "in compliance" or "could" isn't an event."""
+        passage = json.loads(messages[1]["content"])["quote"].lower()
+        happened = not any(word in passage for word in ("in compliance", "could", "no breach"))
+        return answer(happened=happened, about_this_company=True, reason="Read the passage")
+
     @staticmethod
     def _given(messages) -> dict:
         return json.loads(messages[1]["content"])
@@ -67,7 +73,8 @@ class ScriptedModels:
     def supervisor(self, ctx, agent, messages, turn):
         if ctx.round > 1:
             return Reply(calls=[call("finish_research", reason="Nothing useful is left to try")])
-        return Reply(text="done") if ctx.assignments else Reply(calls=[call("get_progress"), call("assign_research", researcher="financial", question_ids=["LEN-2", "LEN-3", "LEN-4"])])
+        mine = [question.id for question in ctx.store.questions(ctx.case_id) if question.researcher == "financial"][:3]
+        return Reply(text="done") if ctx.assignments else Reply(calls=[call("get_progress"), call("assign_research", researcher="financial", question_ids=mine)])
 
     def researcher_financial(self, ctx, agent, messages, turn):
         if turn == 0:
@@ -75,10 +82,13 @@ class ScriptedModels:
         if turn > 1:
             return Reply(text="done")
         page = json.loads(messages[-1]["content"])["stored"][0]["first_page_id"]
-        saves = [call("save_fact", question_id="LEN-3" if item in BALANCES else "LEN-2", item=item, value=value, currency="RMB", scale="million", period_start=None if item in BALANCES else "2025-01-01", period_end="2025-12-31", page_id=page, quote=f"{item} line | {value}")
+        mine = [item["id"] for item in self._given(messages)["your_questions"]]
+        saves = [call("save_fact", question_id=mine[1 % len(mine)] if item in BALANCES else mine[0], item=item, value=value, currency="RMB", scale="million", period_start=None if item in BALANCES else "2025-01-01", period_end="2025-12-31", page_id=page, quote=f"{item} line | {value}")
                  for item, value in ROWS.items()]
-        saves.append(call("save_fact", question_id="LEN-2", item="ebitda_adjustments_published", text_value="yes", page_id=page, quote="A full reconciliation of adjusted EBITDA is published"))
-        saves.append(call("save_fact", question_id="LEN-4", item="cash_position", text_value="Cash", page_id=page, quote="cash_unrestricted line | 14,306.0"))
+        saves.append(call("save_fact", question_id=mine[0], item="ebitda_adjustments_published", text_value="yes", page_id=page, quote="A full reconciliation of adjusted EBITDA is published"))
+        if ctx.case.goal == "startup":
+            saves.append(call("save_fact", question_id=mine[0], item="monthly_net_burn", value="110.1", currency="RMB", scale="million", period_start="2025-01-01", period_end="2025-12-31", page_id=page, quote="lease_liabilities_current line | 110.1"))
+        saves += [call("save_fact", question_id=question, item="cash_position", text_value="Cash", page_id=page, quote="cash_unrestricted line | 14,306.0") for question in mine[2:]]
         return Reply(calls=saves)
 
     def researcher_legal(self, ctx, agent, messages, turn):
@@ -109,7 +119,7 @@ class ScriptedModels:
         given = self._given(messages)
         key = given["section"]
         if key == "actions":
-            finding = given["findings"][0]["finding_id"] if given["findings"] else "LEN-3"
+            finding = given["findings"][0]["finding_id"] if given["findings"] else given["questions"][0]["id"]
             return Reply(calls=[call("submit_section", key=key, actions=[dict(what="Request the refinancing plan with dates", why="Debt is due", owner="Relationship manager", when="Before approval", finding_id=finding)])])
         cash = next(fact for fact in given["facts"] if fact["item"] == "cash_unrestricted")
         text = "Cash was RMB 14,306.0 million at the end of 2025." if given.get("task") else self.sentences.get(key, "Cash was RMB 14,306.0 million at the end of 2025.")

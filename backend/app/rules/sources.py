@@ -63,6 +63,8 @@ def web_document_type(url: str, company_website: str | None = None) -> str:
     """What kind of source a public web page is, from its address only."""
     parts, settings = urlsplit(url), config()
     host = (parts.hostname or "").lower()
+    if on_site(host, ["sec.gov"]) and parts.path.lower().startswith(("/archives/", "/ix")):
+        return "company_announcement"  # A filing is the company's own statement. edgar_search knows which ones are audited
     if on_site(host, settings["official_hosts"]):
         return "regulator_record"
     if on_site(host, settings["reliable_news"]):

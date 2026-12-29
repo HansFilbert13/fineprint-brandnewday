@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
@@ -106,6 +107,25 @@ def test_gds_runs_from_intake_to_a_draft_report(store):
     assert {event["stage"] for event in ctx.progress.since(ctx.key, 0)} >= {"researching", "cross_checking", "deciding", "writing", "verifying"}
 
 
+def test_the_equity_goal_gives_a_different_report_from_the_same_company(store):
+    ctx = whole_run(store, ScriptedModels(verdicts=("sell",) * 3), goal="equity")
+    assert ctx.case.stage == "awaiting_review", ctx.case.stage_reason
+    codes = {ratio.code for ratio in store.ratios(ctx.case_id)}
+    assert {"E1", "E3", "E9", "L3", "L16"} <= codes and "L1" not in codes
+    final = store.decisions(ctx.case_id)[-1]
+    # Interest cover and Debt load are both High, and two High families mean Sell for a share.
+    assert final.final_draft_verdict == "sell" and final.rule_used == "High findings in two or more families"
+    assert "Draft verdict: Sell" in store.report(ctx.case_id).sections[0].sentences[0].text
+
+
+def test_the_startup_goal_runs_to_a_draft_report(store):
+    ctx = whole_run(store, ScriptedModels(verdicts=("progress",) * 3), goal="startup")
+    assert ctx.case.stage in ("awaiting_review", "needs_person"), ctx.case.stage_reason
+    ratios = {ratio.code: ratio for ratio in store.ratios(ctx.case_id)}
+    assert ratios["S1"].display == "129.9 months" and ratios["S3"].result == "not_found"
+    assert "L3" not in ratios and len(store.questions(ctx.case_id)) == 11
+
+
 def test_checkers_never_see_the_researchers_side(store):
     models = ScriptedModels()
     whole_run(store, models)
@@ -138,6 +158,21 @@ def test_an_unclear_high_finding_goes_to_a_person(store):
 def test_lowering_l1_is_refused(store):
     ctx = whole_run(store, ScriptedModels(answers={"L1": "lower"}))
     assert ctx.case.stage == "needs_person" and "can never be lowered" in ctx.case.stage_reason
+
+
+# ------------------------------------------------------------------ warning events
+def test_a_wrongly_tagged_event_never_counts(store):
+    from app.agents.checking import confirm_events
+    case = store.add_case(make_case())
+    store.set_questions(case.id, make_questions("lender"))
+    text = "The company was in compliance with all covenants. A petition to wind up the company was filed on 3 May 2026."
+    document = store.add_document(case.id, title="r", kind="filing", document_type="annual_report", tier="A", content=b"x", pages=[{"text": text}], published_on=date(2026, 6, 1))
+    page = store.pages(case.id, document.id)[0].id
+    save = lambda rule, quote: store.add_fact(case.id, question_id="COM-4", company=GDS, item="event", text_value=quote, page_id=page, quote=quote, event_rule=rule, saved_by="t")  # noqa: E731
+    save("A3.6-1", "The company was in compliance with all covenants")
+    save("A3.6-2", "A petition to wind up the company was filed on 3 May 2026")
+    confirm_events(make_context(store, case, models=ScriptedModels()))
+    assert [item.event_rule for item in store.facts(case.id)] == [None, "A3.6-2"]
 
 
 # ------------------------------------------------------------------ hidden instructions
@@ -185,7 +220,10 @@ def test_a_sentence_that_stays_false_is_marked(store):
 
 @pytest.mark.parametrize("text, wrong", [
     ("Cash was RMB 14,306.0 million.", []), ("Cash was about RMB 14.3 billion.", []), ("Cash was RMB 14.4 billion.", ["RMB 14.4 billion"]), ("Leverage is 6.15x, above the 5.0x limit.", ["5.0x"]), ("Leverage is 6.2x.", []), ("Leverage is 9.9x.", ["9.9x"]),
-    ("On 31 December 2025, cash was RMB 14,306 million.", []), ("Cash fell 12% in 2025.", ["12%"]), ("Form 20-F and L3 are used.", [])])
+    ("On 31 December 2025, cash was RMB 14,306 million.", []), ("Cash fell 12% in 2025.", ["12%"]), ("Form 20-F and L3 are used.", []),
+    # Written without a space, as the live models do
+    ("Cash was RMB14,306.0 million at 31 Dec 2025.", []), ("Cash was RMB14,306.0m in FY2025.", []), ("Cash was RMB14,306,000 thousand.", []), ("Cash was RMB11,432.3 million.", ["RMB11,432.3 million"]), ("Net leverage (L3) of 6.15x is high for 9698.HK.", []),
+    ("Cash was HK$14.3 billion on 2025-12-31 (LEN-4).", []), ("Cash was RMB13.9bn.", ["RMB13.9bn"]), ("Page 250 of the report gives cash of RMB14,306.0 million.", []), ("See pages 187-188.", [])])
 def test_code_checks_every_figure_in_a_sentence(text, wrong):
     cash = fact("cash_unrestricted", "14306.0", case=make_case()).model_copy(update={"quote": "Cash 14,306.0"})
     assert unproven_numbers(text, [cash], [make_ratio("L3", Fig(D("6.1475")))], "") == wrong
@@ -214,6 +252,32 @@ def test_a_restarted_server_continues_from_the_saved_stage(store, monkeypatch, s
     monkeypatch.setattr(graph, step, real)
     run_case(again(ctx))
     assert store.get_case(ctx.case_id).stage == "awaiting_review" and len(store.facts(ctx.case_id)) == facts and len(store.runs(ctx.case_id)) == 1
+
+
+def test_a_page_the_platform_refuses_does_not_stop_the_agent(store):
+    from app.agents.models import ModelRefused
+    models = ScriptedModels()
+    real, seen = models.researcher_legal, []
+
+    def refusing(ctx, agent, messages, turn):
+        if messages[-1]["role"] == "tool" and "wouldn't process" not in messages[-1]["content"] and not seen:
+            seen.append(True)
+            raise ModelRefused("refused")
+        return real(ctx, agent, messages, 0) if "wouldn't process" in messages[-1]["content"] else real(ctx, agent, messages, min(turn, 1) if len(messages) < 8 else turn)
+    models.researcher_legal = refusing
+    ctx = whole_run(store, models)
+    assert seen and ctx.case.stage == "awaiting_review"
+    assert any(fact.saved_by == "researcher_legal" for fact in store.facts(ctx.case_id))
+
+
+def test_a_tie_between_two_facts_takes_the_cautious_one():
+    from app.rules.engine import run_rules
+    from .builders import simple_evidence
+    for order in (("2951.7", "411.4"), ("411.4", "2951.7")):
+        case = make_case()
+        evidence = simple_evidence(case, make_questions("lender"), {"cash_unrestricted": "1000"}, adjusted=False)
+        evidence.facts += [fact("short_term_debt", value, case=case, end=date(2024, 12, 31), currency="HKD", id=f"fact_{index}") for index, value in enumerate(order)]
+        assert run_rules(evidence).ratio("L5").display == "0.34x"
 
 
 def test_stopping_keeps_partial_results(store):
@@ -247,6 +311,51 @@ def test_the_intake_agent_can_ask_the_user(store):
     ctx = start(store, models)
     run_case(ctx)
     assert ctx.case.stage == "intake" and ctx.case.pending_question["field"] == "purpose"
+
+
+# ------------------------------------------------------------------ the model client
+class Platform:
+    """Answers like the OpenAI SDK, from a list of prepared replies."""
+
+    def __init__(self, *replies):
+        self.replies, self.sent = list(replies), []
+        self.chat = self.completions = self
+
+    def create(self, **body):
+        self.sent.append(body)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        text, reason = reply
+        message = SimpleNamespace(content=text, tool_calls=None, reasoning_content=None)
+        return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason=reason)], model="the-exact-version")
+
+
+def test_the_model_client_retries_once_logs_and_checks_the_format(store, monkeypatch):
+    import openai
+    from pydantic import BaseModel
+    from app.agents.models import ModelFailed, Models
+    case = store.add_case(make_case())
+    ctx = make_context(store, case, models=ScriptedModels())
+    monkeypatch.setattr(ctx.stop, "wait", lambda seconds: False)
+    timeout = openai.APIConnectionError(message="no answer", request=SimpleNamespace(headers={}))
+
+    class Answer(BaseModel):
+        verdict: str
+    platform = Platform(timeout, ("fine", "stop"))
+    assert Models(platform).ask(ctx, "writer", "write", [{"role": "user", "content": "hi"}]).text == "fine" and len(platform.sent) == 2
+    with pytest.raises(ModelFailed):
+        Models(Platform(timeout, timeout)).ask(ctx, "writer", "write", [])
+    # A wrong format is corrected once, then given up.
+    assert Models(Platform(("not json", "stop"), ('{"verdict": "lend"}', "stop"))).structured(ctx, "x", "check", [], Answer).verdict == "lend"
+    with pytest.raises(ModelFailed, match="wrong format twice"):
+        Models(Platform(("{}", "stop"), ("{}", "stop"))).structured(ctx, "x", "check", [], Answer)
+    # An answer that is all reasoning is asked for again with reasoning turned off.
+    platform = Platform(("", "length"), ("done", "stop"))
+    assert Models(platform).ask(ctx, "cross_checker", "check", []).text == "done"
+    assert platform.sent[0]["extra_body"] == {"reasoning_effort": "low"} and platform.sent[1]["extra_body"] == {"enable_thinking": False}
+    log = store.calls(case.id)
+    assert log[0]["error"] == "APIConnectionError" and log[1]["result"]["model"] == "the-exact-version" and "hi" not in json.dumps([entry["input"] for entry in log])
 
 
 # ------------------------------------------------------------------ prompts and limits
@@ -301,6 +410,20 @@ def test_live_citation_checker_flags_a_false_sentence(store):
     run_verification(live_context(store, case))
     results = [sentence.citation_result for sentence in store.report(case.id).sections[0].sentences]
     assert results[0] == "supported" and results[1] == "unsupported" and results[2] != "supported", results
+
+
+@pytest.mark.live
+def test_live_event_checker_tells_a_risk_from_an_event(store):
+    from app.agents.checking import confirm_events
+    case = store.add_case(make_case())
+    quotes = {"A3.6-1": "As of December 31, 2025, our company was in compliance with all of the financial covenants", "main_loss": "We had two customers that generated 29.0% and 21.4% of our revenue in 2025", "A3.6-5": "If we fail to repay our loans on time, our lenders could demand immediate repayment",
+              "waiver_request": "In May 2026 we asked our lenders to waive the leverage covenant for the year"}
+    document = store.add_document(case.id, title="r", kind="filing", document_type="annual_report", tier="A", content=b"x", pages=[{"text": ". ".join(quotes.values())}], published_on=date(2026, 6, 1))
+    page = store.pages(case.id, document.id)[0].id
+    for rule, quote in quotes.items():
+        store.add_fact(case.id, question_id="COM-4", company=GDS, item="event", text_value=quote, page_id=page, quote=quote, event_rule=rule, saved_by="t")
+    confirm_events(live_context(store, case))
+    assert [item.event_rule for item in store.facts(case.id)] == [None, None, None, "waiver_request"]
 
 
 @pytest.mark.live

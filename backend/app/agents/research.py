@@ -109,7 +109,7 @@ def _research(ctx: "Context", assignment: Assignment) -> None:
 
     try:
         # The agent says when it is done. Having one fact for each question isn't enough to stop early.
-        run_agent(ctx, role, "research", prompt(f"researcher_{role}"), user, steps=config()["limits"]["researcher_steps"], finished=lambda: False, name=f"researcher_{role}",
+        run_agent(ctx, role, "research", prompt(f"researcher_{role}"), user, steps=config()["limits"]["researcher_steps" if ctx.round == 1 else "follow_up_steps"], finished=lambda: False, name=f"researcher_{role}", minutes=config()["limits"]["round_minutes"],
                   unfinished=unfinished)
     except Stopped:
         raise

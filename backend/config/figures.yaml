@@ -31,8 +31,15 @@ figures:
   dividends_and_distributions: {kind: flow, text: "Dividends and distributions due or paid in 12 months, with minorities and perpetual coupons"}
   cash_unrestricted: {kind: balance, text: "Cash and cash equivalents, without restricted cash or pre-sale deposits"}
   cash_restricted: {kind: balance, text: "Restricted cash"}
-  short_term_debt: {kind: balance, text: "Total short-term borrowings and current part of long-term debt, with finance leases"}
-  long_term_debt: {kind: balance, text: "Total long-term borrowings, with finance leases and convertible bonds"}
+  short_term_debt: {kind: balance, text: "The company's own stated TOTAL of short-term debt, with finance leases and convertible bonds. Not the balance sheet line for borrowings alone"}
+  long_term_debt: {kind: balance, text: "The company's own stated TOTAL of long-term debt, with finance leases and convertible bonds. Not the balance sheet line for borrowings alone"}
+  total_debt_reported: {kind: balance, text: "The company's own stated total debt or total indebtedness"}
+  short_term_borrowings: {kind: balance, text: "Balance sheet line: short-term borrowings and the current part of long-term borrowings, without leases or bonds"}
+  long_term_borrowings: {kind: balance, text: "Balance sheet line: long-term borrowings without the current part, leases or bonds"}
+  finance_leases_current: {kind: balance, text: "Finance lease and other financing obligations due in 12 months"}
+  finance_leases_noncurrent: {kind: balance, text: "Finance lease and other financing obligations due after 12 months"}
+  convertible_bonds_current: {kind: balance, text: "Convertible bonds and notes due in 12 months"}
+  convertible_bonds_noncurrent: {kind: balance, text: "Convertible bonds and notes due after 12 months"}
   lease_liabilities: {kind: balance, text: "Total lease liabilities not already in debt, only if no split is given"}
   lease_liabilities_current: {kind: balance, text: "Operating or other lease liabilities due in 12 months, not already in debt"}
   lease_liabilities_noncurrent: {kind: balance, text: "Operating or other lease liabilities due after 12 months, not already in debt"}
@@ -51,7 +58,7 @@ figures:
   fx_rate_average: {kind: rate, text: "Average exchange rate in the period. currency = the currency bought, text_value = pair such as HKD/RMB"}
   fx_rate_closing: {kind: rate, text: "Closing exchange rate. text_value = pair such as HKD/RMB"}
   # Lender
-  principal_due_12m: {kind: balance, text: "Scheduled loan principal due in the next 12 months"}
+  principal_due_12m: {kind: balance, text: "Scheduled principal due in the next 12 months on ALL debt: loans, bonds and finance leases. Leave it out if the page covers only some of the debt"}
   undrawn_committed_lines: {kind: balance, text: "Undrawn credit lines stated to be committed and not expiring within 12 months"}
   undrawn_lines_unconfirmed: {kind: balance, text: "Undrawn credit lines where the report doesn't say whether they are committed"}
   floating_rate_debt: {kind: balance, text: "Debt with a floating interest rate"}
@@ -65,11 +72,12 @@ figures:
   bank_receipts_6m: {kind: flow, text: "SME: business receipts in the 6 months of bank statements, without loans, owner money or own transfers"}
   bank_payments_6m: {kind: flow, text: "SME: business payments in the 6 months of bank statements, without loan payments, owner money or own transfers"}
   bank_statement_tax_paid: {kind: flow, text: "SME: tax paid inside the 6 months of bank statements"}
-  covenant_min_debt_service_cover: {kind: rate, text: "Loan covenant: lowest allowed debt service cover. period_start = applies from"}
-  covenant_max_gross_leverage: {kind: rate, text: "Loan covenant: highest allowed total debt / EBITDA. period_start = applies from"}
-  covenant_max_net_leverage: {kind: rate, text: "Loan covenant: highest allowed net debt / EBITDA. period_start = applies from"}
-  covenant_min_interest_cover: {kind: rate, text: "Loan covenant: lowest allowed interest cover. period_start = applies from"}
-  covenant_max_debt_to_equity: {kind: rate, text: "Loan covenant: highest allowed debt / equity. period_start = applies from"}
+  covenant_min_debt_service_cover: {kind: rate, text: "Loan covenant: lowest allowed debt service cover. Only for a loan that is still outstanding. period_start = applies from, period_end = the loan's final repayment date"}
+  covenant_max_gross_leverage: {kind: rate, text: "Loan covenant: highest allowed total debt / EBITDA. Only for a loan that is still outstanding. period_start = applies from, period_end = the loan's final repayment date"}
+  covenant_max_net_leverage: {kind: rate, text: "Loan covenant: highest allowed net debt / EBITDA. Only for a loan that is still outstanding. period_start = applies from, period_end = the loan's final repayment date"}
+  covenant_min_interest_cover: {kind: rate, text: "Loan covenant: lowest allowed interest cover. Only for a loan that is still outstanding. period_start = applies from, period_end = the loan's final repayment date"}
+  covenant_max_debt_to_equity: {kind: rate, text: "Loan covenant: highest allowed debt / equity. Only for a loan that is still outstanding. period_start = applies from, period_end = the loan's final repayment date"}
+  covenant_compliance_stated: {kind: text, text: "yes, if the accounts say the company met all its loan covenants at the balance sheet date"}
   covenant_waiver: {kind: text, text: "yes, if a signed waiver of a covenant breach exists"}
   # Listed equity
   share_price: {kind: price, text: "Share price at the cut-off date"}

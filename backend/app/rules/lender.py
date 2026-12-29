@@ -39,6 +39,36 @@ class Base:
     notes: list[str] = field(default_factory=list)
 
 
+def total_borrowings(figures: Figures) -> tuple[Fig | None, Fig | None, Fig | None]:
+    """Short-term, long-term and total debt. The stated totals are checked against their parts and against the company's own total.
+
+    A balance sheet line for borrowings alone leaves out finance leases and convertible bonds, which would hide debt. So the
+    larger figure wins, and the note says why.
+    """
+    def side(total: str, line: str, *others: str) -> Fig | None:
+        stated, main = figures.get(total), figures.get(line)
+        parts = [figures.get(name) for name in others if figures.get(name)]
+        built = plus(main or stated, *parts) if parts and (main or stated) else main
+        if stated is None:
+            return built.noted(f"{total.replace('_', ' ').capitalize()} added up from its balance sheet lines") if built else None
+        # A stated total already holds its parts. If it is the same as the borrowings line alone, it doesn't.
+        alone = main is not None and stated.value == main.value
+        if built and parts and main is not None and (alone or stated.value < built.value * (1 - _ROUNDING)):
+            return built.noted(f"{total.replace('_', ' ').capitalize()} leaves out leases or bonds, so its parts are added up instead")
+        return stated
+
+    short = side("short_term_debt", "short_term_borrowings", "finance_leases_current", "convertible_bonds_current")
+    long = side("long_term_debt", "long_term_borrowings", "finance_leases_noncurrent", "convertible_bonds_noncurrent")
+    reported, total = figures.get("total_debt_reported"), plus(short, long) if short and long else None
+    if reported and (total is None or total.value < reported.value * (1 - _ROUNDING)):
+        return short, long, reported.noted("The company's own total debt is used, because the parts that were found add up to less" if total else "The company's own total debt is used")
+    return short, long, total
+
+
+# 46,210.5 against 46,210.4 is rounding. Anything above 0.1% is a missing part.
+_ROUNDING = config()["compare"]["debt_parts_tolerance"]
+
+
 def clean_base(figures: Figures, history: History | None = None, *, seasonal: bool = False, stopped: bool = False) -> Base:
     get = figures.get
     base = Base()
@@ -76,11 +106,11 @@ def clean_base(figures: Figures, history: History | None = None, *, seasonal: bo
         guess = lowest(depreciation, capex) if depreciation and capex else (depreciation or capex)
         base.maintenance = guess.noted("Maintenance capex estimated as depreciation, but never more than total capital spending", estimate=True)
 
-    short, long = get("short_term_debt"), get("long_term_debt")
+    short, long, borrowings = total_borrowings(figures)
     base.principal = get("principal_due_12m") or (short.noted("Total short-term debt used as principal due. Some of it may be rolled over", estimate=True) if short else None)
     raised = get("funds_raised_after_year_end")
     raised = raised.noted("Money raised after the balance sheet date is counted as cash and as debt") if raised else None
-    base.borrowings = plus(short, long, raised) if short and long else None
+    base.borrowings = plus(borrowings, raised) if borrowings else None
     leases_now, leases_later = get("lease_liabilities_current"), get("lease_liabilities_noncurrent")
     leases = plus(leases_now, leases_later) or get("lease_liabilities")
     cash = get("cash_unrestricted")
@@ -391,8 +421,19 @@ COVENANT_ITEMS = {
 }
 
 
-def covenants_from(limits: dict[str, list[tuple[date | None, Fig]]]) -> list[Covenant]:
-    return [Covenant(*COVENANT_ITEMS[item], tuple(steps)) for item, steps in limits.items() if item in COVENANT_ITEMS]
+def covenants_from(limits: dict[str, list[tuple[date | None, date | None, Fig]]], day: date | None) -> tuple[list[Covenant], list[str]]:
+    """Only loans shown to be in force on the balance sheet date. An old agreement on file proves nothing about today."""
+    found, notes = [], []
+    for item, steps in limits.items():
+        if item not in COVENANT_ITEMS:
+            continue
+        code, name, kind = COVENANT_ITEMS[item]
+        active = tuple((start, limit) for start, end, limit in steps if end is not None and (day is None or end >= day))
+        if active:
+            found.append(Covenant(code, name, kind, active))
+        if len(active) < len(steps):
+            notes.append(f"A {name.lower()} covenant was found, but its loan isn't shown to be in force at {day}, so it isn't used")
+    return found, notes
 
 
 def test_covenant(covenant: Covenant, value: Fig, day: date | None) -> CovenantResult | None:
@@ -430,7 +471,9 @@ def covenant_value(covenant: Covenant, figures: Figures, base: Base, now: Strain
 def _replace_with_covenants(ratios: list[Ratio], history: History, base: Base, now: Strain, equity: Fig | None) -> None:
     """A real loan condition beats our default level (A2.2)."""
     waived = history.said_yes("covenant_waiver")
-    for covenant in covenants_from(history.covenants):
+    covenants, unused = covenants_from(history.covenants, history.current.period_end)
+    history.notes += [note for note in unused if note not in history.notes]
+    for covenant in covenants:
         value = covenant_value(covenant, history.current, base, now)
         tested = test_covenant(covenant, value, history.current.period_end) if value else None
         if tested is None:

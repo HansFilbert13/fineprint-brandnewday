@@ -422,6 +422,7 @@ def test_tiers():
     assert tier_for("credit_report", "sme") == "A" and tier_for("facility_letter") == "D" and tier_for("facility_letter", signed_and_complete=True) == "A"
     assert tier_for("bank_statements", "sme") == "B" and tier_for("bank_statements", "sme", from_bank=True) == "A"
     assert web_document_type("https://www.reuters.com/x") == "news" and web_document_type("https://example.blog/x") == "web_page"
+    assert web_document_type("https://www.sec.gov/Archives/edgar/data/1/x.htm") == "company_announcement" and web_document_type("https://www.sec.gov/litigation/x") == "regulator_record"
     assert web_document_type("https://notreuters.com/x") == "web_page" and web_document_type("https://investors.gds-services.com/news", "www.gds-services.com") == "company_announcement"
 
 

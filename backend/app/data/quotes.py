@@ -46,3 +46,11 @@ def number_in_quote(value: str, quote: str) -> bool:
         if (printed.lstrip("0") or "0") == wanted:
             return True
     return False
+
+
+def is_percentage(value: str, quote: str) -> bool:
+    """True if every place the number is printed in the quote is followed by a percent sign."""
+    wanted = value.lstrip("-")
+    text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", unicodedata.normalize("NFKC", quote))
+    signs = [bool(re.match(r"\s*\|?\s*\)?\s*(%|per ?cent|個百分點|％)", text[match.end():], re.I)) for match in re.finditer(rf"(?<![\d.]){re.escape(wanted)}(?![\d]|\.\d)", text)]
+    return bool(signs) and all(signs)

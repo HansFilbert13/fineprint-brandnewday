@@ -16,20 +16,27 @@ model_fallbacks:
   check: "Qwen3.8-Max returned HTTP 430 'Unauthorized Model' for this key on 2026-12-29. DeepSeek is a different family from the Qwen researchers, so checkers don't share their blind spots."
   decide: "Kimi-K3.1-Pro returned HTTP 430 'Unauthorized Model' for this key on 2026-12-29. DeepSeek answered a test decision in 6 to 9 seconds and stayed inside the limits. Qwen3.8-Flash timed out three times out of three."
 # Extra options for a role. Low effort made Qwen3.8-Flash three times faster on a real GDS filing page, with every figure still right.
+# It also stopped the checker from using up its answer on reasoning. Decisions keep the model's full reasoning.
 model_options:
   research: {reasoning_effort: low}
+  check: {reasoning_effort: low}
+  write: {reasoning_effort: low}
   vision: {reasoning_effort: low}
-model_call: {timeout_seconds: 150, retries: 1, max_tokens: 8000, temperature: 0.1, concurrency: 6}
+# If a model uses its whole answer on reasoning, the second try turns reasoning off.
+out_of_space_options: {enable_thinking: false}
+model_call: {timeout_seconds: 150, retries: 1, max_tokens: 16000, temperature: 0.1, concurrency: 6}
 
 # ---------------------------------------------------------------- limits (PRD 7.5)
 limits:
   research_rounds: 3
   researchers_at_once: 4
   searches_per_researcher: 8
-  researcher_steps: 26
+  researcher_steps: 24
+  follow_up_steps: 10
+  round_minutes: 5  # A slow researcher stops here, and its open questions become gaps. Keeps a run near the 15-minute target
   questions_per_assignment: 3
   supervisor_steps: 8
-  cross_checker_steps: 30
+  cross_checker_steps: 16
   intake_steps: 14
   decision_runs: 3
   decision_retries: 1
@@ -38,8 +45,9 @@ limits:
   max_pages_per_document: 1500
   scanned_pages_per_document: 40
   page_characters: 6000
-  conversation_characters: 140000
+  conversation_characters: 280000
   citation_checks_at_once: 6
+  sections_at_once: 6
   news_extract_characters: 1500
   edgar_requests_per_second: 8
   session_hours: 12
@@ -224,7 +232,8 @@ equity:
 bank: {hong_kong_cet1_requirement: 0.075, liquidity_maintenance_minimum: 0.25, core_funding_minimum: 0.75}
 
 # ---------------------------------------------------------------- cross-check (A2.1, TECH_SPEC 7.4)
-compare: {last_place_units: 1, sum_component_units: 0.5}
+# debt_parts_tolerance: parts of debt that add up to less than the stated total by more than this are incomplete.
+compare: {last_place_units: 1, sum_component_units: 0.5, debt_parts_tolerance: 0.001}
 usd_hkd_peg: 7.8
 
 # ---------------------------------------------------------------- listing rule limits (A11)

@@ -377,6 +377,10 @@ class OwnerStore:
     def facts(self, case_id: str) -> list[Fact]:
         return [Fact(**row["body"]) for row in self._rows("facts", ["id", "body"], case_id=case_id)]
 
+    def clear_event(self, case_id: str, fact_id: str) -> Fact:
+        """The fact stays, but no longer counts as a warning event. Nothing else about a saved fact can change."""
+        return self._change_body("facts", case_id, fact_id, Fact, {"event_rule": None})
+
     def add_claim(self, case_id: str, **fields: Any) -> Claim:
         claim = Claim(id=new_id("claim"), **fields)
         self._checked_source(case_id, claim.page_id, claim.quote)
@@ -451,6 +455,17 @@ class OwnerStore:
     def clear_decisions(self, case_id: str) -> None:
         with self._write() as db:
             db.execute("DELETE FROM decisions WHERE case_id = ?", [case_id])
+
+    def reset_for_new_run(self, case_id: str) -> None:
+        """A new run keeps documents, facts, claims and old reports. Gaps, conflicts and statuses are worked out again."""
+        sealed = [(self._cipher.seal("questions", row["id"], "status_reason", None), row["id"]) for row in self._rows("questions", ["id"], case_id=case_id)]
+        with self._write() as db:
+            for table in ("gaps", "conflicts", "ratios", "findings", "decisions"):
+                db.execute(f"DELETE FROM {table} WHERE case_id = ?", [case_id])
+            db.executemany("UPDATE questions SET status = 'open', status_reason = ? WHERE id = ?", sealed)
+
+    def set_finding_severity(self, case_id: str, finding_id: str, severity: str) -> Finding:
+        return self._change_body("findings", case_id, finding_id, Finding, {"severity_after": severity})
 
     # -------------------------------------------------------------- report
     def start_report(self, case_id: str) -> Report:

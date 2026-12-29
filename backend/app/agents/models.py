@@ -26,6 +26,14 @@ class ModelFailed(Exception):
     """The model didn't answer, or answered in the wrong format twice. The message is safe to show."""
 
 
+class OutOfSpace(ModelFailed):
+    """The model used its whole answer on reasoning."""
+
+
+class ModelRefused(ModelFailed):
+    """The platform rejected this request as it is, so sending it again can't help."""
+
+
 @dataclass
 class ToolCall:
     id: str
@@ -79,7 +87,7 @@ class Models:
         calls = [ToolCall(call.id or f"call_{index}", call.function.name, call.function.arguments or "{}") for index, call in enumerate(message.tool_calls or []) if call.function]
         text = re.sub(r"^\s*<think>.*?</think>\s*", "", message.content or "", flags=re.S)
         if not text.strip() and not calls and reply.choices[0].finish_reason == "length":
-            raise ModelFailed("The model ran out of space before it answered")
+            raise OutOfSpace("The model ran out of space before it answered")
         return Reply(text, calls, reply.model or model, getattr(message, "reasoning_content", None))
 
     def ask(self, ctx: "Context", agent: str, role: str, messages: list[dict[str, Any]], **options: Any) -> Reply:
@@ -89,21 +97,26 @@ class Models:
         tries, waits = config()["model_call"]["retries"] + 1, 0
         while True:
             ctx.check_stop()
-            started, problem = time.monotonic(), ""
+            started, problem, detail, refused = time.monotonic(), "", "", False
             try:
                 reply = self.complete(model, messages, **options)
             except openai.APIStatusError as error:
-                problem = f"HTTP {error.status_code}"
+                problem, detail = f"HTTP {error.status_code}", str(error)[:400]  # Kept in the encrypted log only
+                refused = error.status_code == 400
                 if error.status_code in (429, 503) and waits < 4:
                     waits += 1
                     tries += 1
             except (openai.APIError, ModelFailed, json.JSONDecodeError) as error:
                 problem = str(error) if isinstance(error, ModelFailed) else type(error).__name__
+                if isinstance(error, OutOfSpace):
+                    options = {**{name: value for name, value in options.items() if name != "reasoning_effort"}, **config()["out_of_space_options"]}
             size = sum(len(str(message.get("content") or "")) for message in messages)
-            ctx.store.log_call(ctx.case_id, ctx.run_id, agent=agent, tool=f"model:{role}", input={"model": model, "messages": len(messages), "characters": size}, error=problem or None,
+            ctx.store.log_call(ctx.case_id, ctx.run_id, agent=agent, tool=f"model:{role}", input={"model": model, "messages": len(messages), "characters": size}, error=f"{problem} {detail}".strip() or None,
                                result=None if problem else {"model": reply.model, "characters": len(reply.text), "tools": [call.name for call in reply.calls]}, milliseconds=int((time.monotonic() - started) * 1000))
             if not problem:
                 return reply
+            if refused:
+                raise ModelRefused(f"The {role} model refused this request ({problem})")
             tries -= 1
             if tries <= 0:
                 raise ModelFailed(f"The {role} model didn't answer ({problem})")
@@ -153,19 +166,43 @@ def _trim(messages: list[dict[str, Any]]) -> None:
         message.pop("reasoning_content", None)
 
 
-def run_agent(ctx: "Context", agent: str, role: str, system: str, user: str, *, steps: int, finished: Callable[[], bool], unfinished: Callable[[], str | None], name: str | None = None) -> None:
+_REFUSED = "The model platform wouldn't process this result, so it was removed. Use another page or source. If the answer was only here, report a gap."
+
+
+def _drop_newest_results(messages: list[dict[str, Any]]) -> bool:
+    """Replaces the tool results after the last answer with a note. False if there were none to replace."""
+    dropped = False
+    for message in reversed(messages):
+        if message["role"] == "assistant":
+            break
+        if message["role"] == "tool" and _REFUSED not in message["content"]:
+            message["content"], dropped = json.dumps({"error": _REFUSED}), True
+        elif message["role"] == "user" and isinstance(message.get("content"), list):
+            message["content"], dropped = _REFUSED, True
+    return dropped
+
+
+def run_agent(ctx: "Context", agent: str, role: str, system: str, user: str, *, steps: int, finished: Callable[[], bool], unfinished: Callable[[], str | None], name: str | None = None, minutes: int | None = None) -> None:
     """Lets one agent work with its own tools until its job is done or its steps run out.
 
     unfinished gives the reminder for an agent that stops too early, or None if it may stop.
     """
     messages: list[dict[str, Any]] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     tools = [tool.schema() for tool in tools_for(agent)]
-    reminders = 0
+    reminders = refusals = 0
+    end = time.monotonic() + minutes * 60 if minutes else None
     for _ in range(steps):
-        if ctx.out_of_time():
+        if ctx.out_of_time() or (end is not None and time.monotonic() > end):
             return
         _trim(messages)
-        reply = ctx.services.models.ask(ctx, name or agent, role, messages, tools=tools)
+        try:
+            reply = ctx.services.models.ask(ctx, name or agent, role, messages, tools=tools)
+        except ModelRefused:
+            # Usually one page that the platform won't process. Go on without the newest results.
+            refusals += 1
+            if refusals > 2 or not _drop_newest_results(messages):
+                raise
+            continue
         messages.append(reply.as_message())
         pictures = []
         for call in reply.calls:

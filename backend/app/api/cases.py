@@ -6,7 +6,8 @@ from typing import Any
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..data.store import RUNNING, new_id, now
+from ..agents.scope import in_scope
+from ..data.store import new_id, now
 from ..rules.verdict import label
 from ..schemas import BorrowerType, Case, Company, Goal, Intake, Question
 from ..settings import config
@@ -71,6 +72,7 @@ def delete_case(case_id: str, owner: CurrentOwner, request: Request) -> None:
     owner.store.get_case(case_id)
     request.app.state.jobs.stop(owner, case_id, wait=True)
     owner.store.delete_case(case_id)
+    request.app.state.jobs.progress.forget((owner.user_id, case_id))
 
 
 # ------------------------------------------------------------------ the research plan
@@ -119,8 +121,6 @@ def edit_plan(case_id: str, body: PlanEdit, owner: CurrentOwner) -> Plan:
 
 @router.post("/{case_id}/plan/approve")
 def approve_plan(case_id: str, owner: CurrentOwner, request: Request) -> CaseView:
-    from ..agents.scope import in_scope
-
     case = owner.store.get_case(case_id)
     if case.stage != "awaiting_approval":
         raise ApiError(409, "This plan isn't waiting for approval", "wrong_stage")
@@ -135,5 +135,3 @@ def approve_plan(case_id: str, owner: CurrentOwner, request: Request) -> CaseVie
     request.app.state.jobs.start(owner, case_id)
     return view(owner, owner.store.get_case(case_id))
 
-
-__all__ = ["RUNNING", "router"]

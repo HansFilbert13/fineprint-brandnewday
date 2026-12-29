@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from .context import Context
 
 WRITTEN = {
-    "decision_summary": "One page: the three strongest reasons for the verdict, the three largest risks, the confidence and why, what is missing, and what would change the verdict. Code adds the verdict itself, so don't state it.",
+    "decision_summary": "One page, 12 sentences at most: the three strongest reasons for the verdict, the three largest risks, the confidence and why, what is missing, and what would change the verdict. Code adds the verdict itself, so don't state it.",
     "company_snapshot": "Who the company is, what it does, who owns it, and the assumptions from the intake.",
     "analysis": "The analysis for this goal, question by question. Give the main ratios with their level and what they mean, and the Downside case. Show estimates as estimates.",
     "contradictions": "Each conflict, most serious first: what both passages say, the likely explanation and the action that would settle it. If there are none, say that no contradiction was found in the stored sources.",
@@ -57,7 +57,7 @@ def run_writing(ctx: "Context", inputs: VerdictInputs, rewrite: bool = False) ->
         return
     report = ctx.store.start_report(ctx.case_id)
     ctx.say("writer", "Writing the report from stored facts")
-    with ThreadPoolExecutor(3, thread_name_prefix="writer") as pool:
+    with ThreadPoolExecutor(config()["limits"]["sections_at_once"], thread_name_prefix="writer") as pool:
         jobs = {key: pool.submit(_write_section, ctx.child(), key, material) for key in WRITTEN}
         for job in jobs.values():
             job.result()
@@ -130,8 +130,10 @@ def _sources(ctx: "Context") -> Section:
 
 
 # ------------------------------------------------------------------ citation checks
-_NUMBER = re.compile(r"(?<![\w.])\(?-?(?:RMB|HK\$|US\$|HKD|USD|\$)?\s?(\d[\d,]*(?:\.\d+)?)\)?\s*(%|x\b|billion|million|thousand|bn\b|mn\b)?", re.I)
-_WORDS = {"billion": "billion", "bn": "billion", "million": "million", "mn": "million", "thousand": "thousand"}
+_NUMBER = re.compile(r"(?<![\w.])\(?-?(?:RMB|HK\$|US\$|HKD|USD|\$)?\s?(\d[\d,]*(?:\.\d+)?)\)?\s*(%|x\b|billion|million|thousand|bn\b|mn\b|m\b|k\b)?", re.I)
+# Names that hold digits but aren't figures: forms, standards, ratio IDs, quarters, rule numbers, question IDs and dates.
+_NAMES = re.compile(r"\b(?:20-F|40-F|10-K|10-Q|6-K|8-K|F-\d|S-\d|(?:HK)?[IF]?FRS \d+|HKAS \d+|[LTESMKN]\d{1,2}|[QH][1-4]|[1-4][QH]\d{2,4}|FY\d{2,4}|(?:COM|LEN|EQ|STA|USER)-\d+|Rules? \d+[\d.]*[A-Z]?|Series [A-Z]\d?|Form \S+|[Pp]ages? \d+(?:(?:-| to | and )\d+)?|\d{4}-\d{2}-\d{2}|\d{4,5}\.HK)(?![\w,.]*\d)")
+_WORDS = {"billion": "billion", "bn": "billion", "million": "million", "mn": "million", "m": "million", "thousand": "thousand", "k": "thousand"}
 
 
 def unproven_numbers(text: str, facts: list[Fact], ratios: list[Ratio], extra: str) -> list[str]:
@@ -141,7 +143,7 @@ def unproven_numbers(text: str, facts: list[Fact], ratios: list[Ratio], extra: s
     plain = {number.replace(",", "").rstrip("0").rstrip(".") if "." in number else number.replace(",", "") for number in re.findall(r"\d[\d,]*(?:\.\d+)?", printed)}
     printed_values = [D(number) for number in plain if number]
     missing = []
-    for match in _NUMBER.finditer(re.sub(r"\b(?:20-F|10-K|6-K|8-K|IFRS \d+|HKFRS \d+|[A-Z]{1,3}\d{1,2}(?:\.\d+)?|(?:Q|H)[1-4])\b", " ", text)):
+    for match in _NUMBER.finditer(_NAMES.sub(" ", text)):
         number, unit = match.group(1).replace(",", ""), (match.group(2) or "").lower()
         value = D(number)
         if not unit and "." not in number and (value <= 31 or 1990 <= value <= 2100):
@@ -213,14 +215,14 @@ def _rewrite(ctx: "Context", material: dict[str, Any]) -> None:
     report = ctx.store.report(ctx.case_id)
     sections = [section for section in report.sections if any(sentence.kind == "fact" and sentence.citation_result != "supported" for sentence in section.sentences)]
     ctx.say("writer", f"Rewriting unsupported sentences in {len(sections)} sections")
-    with ThreadPoolExecutor(3, thread_name_prefix="writer") as pool:
+    with ThreadPoolExecutor(config()["limits"]["sections_at_once"], thread_name_prefix="writer") as pool:
         for job in [pool.submit(_rewrite_section, ctx.child(), report.id, section, material) for section in sections]:
             job.result()
 
 
 def _rewrite_section(ctx: "Context", report_id: str, section: Section, material: dict[str, Any]) -> None:
     weak = [sentence for sentence in section.sentences if sentence.kind == "fact" and sentence.citation_result != "supported"]
-    user = as_json({"section": section.key, "task": "Rewrite only these sentences so their cited evidence fully supports them. Leave out what can't be supported. Submit only the corrected sentences.",
+    user = as_json({"section": section.key, "task": "Rewrite only these sentences so their cited evidence fully supports them. Leave out what can't be supported, without saying that you left it out. Submit only the corrected sentences.",
                     "sentences_to_fix": [{"text": sentence.text, "fact_ids": sentence.fact_ids, "ratio_ids": sentence.ratio_ids, "conflict_ids": sentence.conflict_ids, "problem": sentence.citation_reason} for sentence in weak], **material})
     kept = {sentence.id for sentence in section.sentences}
     changed = lambda: not kept & {sentence.id for item in ctx.store.report(ctx.case_id).sections if item.key == section.key for sentence in item.sentences}  # noqa: E731

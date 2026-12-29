@@ -115,7 +115,7 @@ class History:
     earlier: list[Figures] = field(default_factory=list)
     words: dict[str, tuple[str, str]] = field(default_factory=dict)  # item -> (text, fact ID)
     peers: dict[str, dict[str, Fig]] = field(default_factory=dict)
-    covenants: dict[str, list[tuple[date | None, Fig]]] = field(default_factory=dict)
+    covenants: dict[str, list[tuple[date | None, date | None, Fig]]] = field(default_factory=dict)  # item -> (applies from, loan ends, limit)
     chosen: dict[tuple[str, str], str] = field(default_factory=dict)  # (item, period label) -> fact ID
     notes: list[str] = field(default_factory=list)
 
@@ -159,10 +159,27 @@ def _is_year(fact: Fact) -> bool:
     return bool(fact.period_start and fact.period_end and 350 <= (fact.period_end - fact.period_start).days <= 380)
 
 
+# When two facts tie on scope, tier and date, the more cautious one is used, so the result never depends on chance.
+_LARGER_IS_CAUTIOUS = {"interest_expense", "capitalised_interest", "short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "finance_leases_current", "finance_leases_noncurrent",
+                       "convertible_bonds_current", "convertible_bonds_noncurrent", "lease_liabilities", "lease_liabilities_current", "lease_liabilities_noncurrent", "total_liabilities", "current_liabilities", "principal_due_12m",
+                       "capital_spending", "cash_tax_paid", "income_tax_expense", "guarantees_to_outsiders", "loans_to_outsiders", "unhedged_foreign_debt", "floating_rate_debt", "one_off_gains", "largest_customer_revenue", "largest_customer_share",
+                       "perpetual_securities", "prior_ranking_debt", "dividends_and_distributions", "dividends_paid", "fixed_commitments", "monthly_net_burn", "one_off_event_revenue"}
+
+
+def _caution(fact: Fact) -> Decimal:
+    value = fact_amount(fact) or Decimal(0)
+    return -value if fact.item in _LARGER_IS_CAUTIOUS else value
+
+
+def _own_label(fact: Fact) -> bool:
+    """True if the quoted row is named after the figure: "Total equity | …" for total_equity, not "Shareholders' equity | …"."""
+    return fact.item.replace("_", " ") in fact.quote[:120].casefold().replace("-", " ")
+
+
 def _rank(fact: Fact, sources: dict[str, SourceInfo], prefer: frozenset[str]) -> tuple:
     source = sources.get(fact.id, SourceInfo("D"))
     newest = -(source.published_on.toordinal() if source.published_on else 0)
-    return (fact.id not in prefer, {"group": 0, "company": 1, "segment": 2}[fact.scope], TIER_ORDER[source.tier], not fact.restated, newest, fact.id)
+    return (fact.id not in prefer, {"group": 0, "company": 1, "segment": 2}[fact.scope], TIER_ORDER[source.tier], not fact.restated, newest, not _own_label(fact), _caution(fact), fact.id)
 
 
 def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: str, *, allow_claims: bool = False, prefer: Iterable[str] = (), years: int = 4) -> History:
@@ -187,7 +204,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
         if fact.value is None:
             history.words.setdefault(fact.item, (fact.text_value or "", fact.id))
         elif fact.item.startswith("covenant_"):
-            history.covenants.setdefault(fact.item, []).append((fact.period_start, Fig(fact_amount(fact), (fact.id,))))
+            history.covenants.setdefault(fact.item, []).append((fact.period_start, fact.period_end, Fig(fact_amount(fact), (fact.id,))))
         else:
             usable.append(fact)
     usable.sort(key=lambda fact: _rank(fact, sources, preferred))
@@ -216,9 +233,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
             return Fig(value, (fact.id,), False, tuple(notes))
         return None
 
-    ends = sorted({fact.period_end for fact in usable if kinds[fact.item]["kind"] == "flow" and _is_year(fact)}, reverse=True)
-    if not ends:
-        ends = sorted({fact.period_end for fact in usable if kinds[fact.item]["kind"] == "balance" and fact.period_end}, reverse=True)[:1]
+    ends = _year_ends(usable, kinds)
     dated = {"flow", "balance", "count"}
     for index, end in enumerate(ends[:years]):
         label = f"year to {end}"
@@ -243,7 +258,15 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
         if item in history.current.values:
             continue
         kind = kinds[item]["kind"]
+        if item in _LOOKS_AHEAD and start:
+            # Due or planned in the year after the accounts. The closest date to that year wins, not the furthest one.
+            matches = [fact for fact in usable if fact.item == item and (fact.period_end is None or start <= fact.period_end <= start + timedelta(days=372))]
+            if matches and (found := choose(item, matches, "next 12 months")):
+                history.current.values[item] = found
+            continue
         matches = [fact for fact in usable if fact.item == item and (fact.period_end is None or start is None or fact.period_end >= start or kind not in dated)]
+        if kind == "balance" and start and item not in _ANY_DATE:
+            matches = [fact for fact in matches if fact.period_end is None]  # Never mix two balance sheet dates
         if kind == "flow":  # Never mix a half-year or a quarter into a full-year ratio
             matches = [fact for fact in matches if item in _ANY_LENGTH or fact.period_start is None or _is_year(fact)]
         matches.sort(key=lambda fact: -(fact.period_end.toordinal() if fact.period_end else 0))
@@ -252,6 +275,34 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
             history.current.values[item] = found.noted(f"{item} is dated {other}") if other and start and kind in dated and other != start else found
     _last_twelve_months(history, usable, kinds, choose, start)
     return history
+
+
+# Facts about an offer, a loan or a line, not balance sheet lines. A later date is fine, and is noted.
+_ANY_DATE = {"undrawn_committed_lines", "undrawn_lines_unconfirmed", "funds_raised_after_year_end", "new_loan_amount", "collateral_value", "prior_ranking_debt", "pre_money_valuation", "new_investment", "fixed_commitments",
+             "unrealised_bond_losses", "cash_balance", "client_money", "customer_prepayments"}
+# Dated in the year after the accounts, so they never say which year the accounts are for.
+_LOOKS_AHEAD = {"capital_spending_guidance", "principal_due_12m"}
+
+
+def _year_ends(usable: list[Fact], kinds: dict) -> list[date]:
+    """Financial year ends, newest first. The newest is one with at least half as many figures as the best-covered year,
+    so one stray figure can't replace a full set of accounts."""
+    held: dict[date, set[str]] = {}
+    for fact in usable:
+        if fact.item not in _LOOKS_AHEAD and kinds[fact.item]["kind"] == "flow" and _is_year(fact):
+            held.setdefault(fact.period_end, set()).add(fact.item)
+    if not held:
+        for fact in usable:
+            if fact.item not in _LOOKS_AHEAD and kinds[fact.item]["kind"] == "balance" and fact.period_end:
+                held.setdefault(fact.period_end, set()).add(fact.item)
+    for fact in usable:
+        if kinds[fact.item]["kind"] == "balance" and fact.period_end in held:
+            held[fact.period_end].add(fact.item)
+    if not held:
+        return []
+    enough = max(len(items) for items in held.values()) / 2
+    newest = max(end for end, items in held.items() if len(items) >= enough)
+    return sorted((end for end in held if end <= newest), reverse=True)
 
 
 # These are defined over their own period, so a full year isn't needed.

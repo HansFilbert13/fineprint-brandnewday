@@ -152,6 +152,7 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
         _equity_tests(inputs, valuation)
 
     events = from_events(evidence.facts, evidence.documents, case.goal, hidden_debt_high=any(ratio.code == "L15" and ratio.level == "high" for ratio in ratios))
+    assumptions += [note for note in history.notes if note not in assumptions]
     findings = from_ratios(ratios, l1_exception=exception) + trend_findings(yearly) + events + from_claims(evidence.claims)
     for ratio in ratios:
         if ratio.code == "K1" and ratio.value is not None and D(ratio.value) < config()["core_tests"]["bank_minimums"]["K1"]:
@@ -159,7 +160,10 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
         if ratio.code == "N1" and ratio.level == "high":
             findings.append(make_finding("ratio", ratio.id, "N1", "solvency", "critical", f"Solvency of {ratio.display} is below the 100% legal minimum", can_lower=False))
     for ratio in breached_covenants(ratios):
-        findings.append(make_finding("ratio", ratio.id, "A3.6-1", "rules_governance", "critical", f"{ratio.name}: {ratio.display}. The loan's limit is breached and no waiver was found", can_lower=False))
+        # If the accounts say every covenant was met, our own calculation is a reason to ask, not a confirmed breach.
+        disputed = history.said_yes("covenant_compliance_stated")
+        text = f"{ratio.name}: {ratio.display}. The loan's limit is breached and no waiver was found" + (", but the company states that it met its covenants" if disputed else "")
+        findings.append(make_finding("ratio", ratio.id, "A3.6-1", "rules_governance", "critical", text, can_lower=False, confirmed=not disputed))
 
     level, reason = confidence(case.goal, evidence.questions, loan_request=has_loan_request(case), secured=is_secured(case), caps=valuation.caps_confidence if valuation else None)
     inputs.confidence, inputs.confidence_reason = level, reason

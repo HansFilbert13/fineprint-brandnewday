@@ -41,7 +41,7 @@ class FakeEdgar:
     """Serves the documents it is given, by file name."""
 
     def __init__(self, companies=(), filings=(), hits=(), files=None, figures=None):
-        self.companies, self._filings, self.hits, self.files, self.figures = list(companies), list(filings), list(hits), files or {}, figures
+        self.companies, self._filings, self.hits, self.files_by_name, self.figures = list(companies), list(filings), list(hits), files or {}, figures
 
     def find(self, name):
         return self.companies
@@ -57,9 +57,12 @@ class FakeEdgar:
 
     def download(self, url):
         name = url.rsplit("/", 1)[-1]
-        if name not in self.files:
+        if name not in self.files_by_name:
             raise ServiceError("www.sec.gov answered with HTTP 503")
-        return self.files[name]
+        return self.files_by_name[name]
+
+    def files(self, filing):
+        return ["cover.htm", *(name for name in self.files_by_name if "ex99" in name)]
 
     def reported_figures(self, cik):
         return self.figures
