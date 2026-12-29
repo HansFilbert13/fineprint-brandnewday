@@ -8,12 +8,14 @@ A FastAPI server that plans, researches, calculates and writes a cited due dilig
 
 You need Python 3.13. Run these from the `backend` folder, one at a time.
 
+The environment goes in a short path in your home folder. Inside a deeply nested project folder, Windows can't load one of the compiled packages ("The filename or extension is too long").
+
 ```powershell
-py -3.13 -m venv .venv
+py -3.13 -m venv $HOME\.venvs\finerint
 ```
 
 ```powershell
-.\.venv\Scripts\python -m pip install -r requirements-dev.txt
+& $HOME\.venvs\finerint\Scripts\python -m pip install -r requirements-dev.txt
 ```
 
 ```powershell
@@ -23,7 +25,7 @@ Copy-Item .env.example .env
 Fill in `.env`, then start the server:
 
 ```powershell
-.\.venv\Scripts\python -m uvicorn app.main:app --port 8000
+& $HOME\.venvs\finerint\Scripts\python -m uvicorn app.main:app --port 8000
 ```
 
 The server is at <http://localhost:8000>, and its description is at `/docs` and `/openapi.json`. Without the master key in `.env`, no owner's data can be read, so keep a copy of it somewhere safe.
@@ -31,19 +33,19 @@ The server is at <http://localhost:8000>, and its description is at `/docs` and 
 ## Test it
 
 ```powershell
-.\.venv\Scripts\python -m pytest
+& $HOME\.venvs\finerint\Scripts\python -m pytest
 ```
 
 These tests need no network. The live ones call the model platform, SEC EDGAR, GLEIF and Tavily, and cost model credit:
 
 ```powershell
-.\.venv\Scripts\python -m pytest -m live -s
+& $HOME\.venvs\finerint\Scripts\python -m pytest -m live -s
 ```
 
 To check only the four models:
 
 ```powershell
-.\.venv\Scripts\python -m app.agents.smoke
+& $HOME\.venvs\finerint\Scripts\python -m app.agents.smoke
 ```
 
 ## Where things are
