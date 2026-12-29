@@ -891,3 +891,96 @@ No earlier case in this log was recorded as under review at BBB- or Baa3, apart 
 - HKEX sites and mirror copies aren't opened.
 
 **Limit known in advance:** the later history of Shui On, PacWest, Onion and MoneyHero is partly known, so those choices aren't fully neutral.
+
+## Round 4 results (rule version 6, no rule changed)
+
+**One fund wasn't what the plan said.** Vanguard has left Hong Kong. Stock code 3140 now belongs to the ChinaAMC HK-US AI ETF, launched on 18 March 2026. The fund behind the code was tested, and the mix-up is logged as a lesson: confirm the name, not only the code.
+
+### Lending
+
+| Entity | Main numbers | Decision | What happened next | Looks right? |
+|---|---|---|---|---|
+| **HKT** | L16 3.59x (Downside 2.04x). L17 2.00x, or 0.83x without bank lines. L8 105%: High. L3 3.01x | **Lend with conditions:** proof that the bank lines are committed | No default found | Yes, cautious |
+| **Swire Properties** | L16 3.43x (Downside 2.03x). L17 0.79x. L3 5.33x: High. L8 16%. T3 passes for 2 years with cash, fails for 3 to 5 | **Lend with conditions:** 2 years at most | No default found. Moody's A2, Fitch A | Too strict |
+| **Chow Tai Fook Jewellery** | L16 11.7x. L17 0.92x and T3 1.17x in year 1, both counting HK$8.8bn of bonds sold in June 2025. L8 48% | **Lend with conditions** | No default found | Yes, but only because of the bond sale. Without it T3 is 0.74x: No lend |
+| **Shui On Land** | L16 1.35x (Downside 0.82x). L17 0.71x. L3 8.2x: High. T3 at most 0.85x in year 1 | **No lend** | Loss of RMB1.78bn in 2025. Refinanced its 2026 notes at 9.75% in January 2026 | Yes |
+| **Advance JV** (63 staff) | L16 6.7x. L17 0.55x. L18 -0.55m: Warning. T3 0.55x | **No lend** | Too recent | Partly. US$1.04m of its debt is owed to its owner, with no repayment date. If that ranks behind ours, T3 is 1.24x and it becomes Lend with conditions |
+| **GreenVector** (SME) | L16 416x, L17 2.8x, T3 4.5x. L18 Healthy. About 80% of sales go to its own affiliate | **Lend with conditions:** owner's guarantee | Operating profit fell 91% in the year to March 2026 | Yes, but nothing flagged the affiliate sales |
+| **Green Circle** (SME) | EBITDA -HK$0.2m, L16 -0.09x, L17 0.05x. Going concern doubt. Losses ten years in a row | **No lend** | Loss doubled. NYSE American began delisting it in November 2026 | Yes |
+| **JM Group** (SME) | L16 4.70x, L17 0.63x. Negative equity and going concern doubt. T3 0.65x, because HK$43.6m of trade finance counts as due | **No lend** | Profit HK$18.7m and operating cash HK$16.2m in the next year | **No.** Too harsh |
+
+### Banks and insurers (lender goal)
+
+| Entity | Main numbers | Decision | What happened next | Looks right? |
+|---|---|---|---|---|
+| **Nanyang Commercial Bank** | K1 14.55%, K2 169%, K3 144%, K4 2.82% (Warning), K5 34.8%, ROE 5.0% (Warning). Second half profit HK$1.8bn | **Lend** | Not checked | Yes |
+| **Chong Hing Bank** | K1 15.82%, K4 3.17% impaired (Warning), K5 33.2%, ROE 3.55% (Warning). Liquidity maintenance ratio 66.5%. Second half profit HK$0.53bn | **Lend** | Moody's later cut it to Baa2. The date wasn't found | Yes |
+| **PacWest Bancorp** | K1 8.70% against 7.0% (Warning). K8 33% (Warning). K9 52% (Warning\*). K5 51% (Warning). Deposits -0.8% in the quarter | **Lend** | Shares collapsed in March 2023. Merged into Banc of California in late 2023 | **No.** Too soft |
+| **Asia Financial** | Net profit HK$647m. N1 and N2 not found: its site shows an anti-robot check | **No lend for now** | Profit rose 63% in 2025 | Not a full test |
+| **Manulife** | N1 136% on Canada's own scale (Warning). ROE 12.0%, above its cost of equity | **Lend** | Fitch affirmed it in July 2026 | Yes |
+
+### Shares
+
+| Entity | Main numbers | Decision | Price one year later | Looks right? |
+|---|---|---|---|---|
+| **Samsonite**, HK$29.60 | DCF HK$99, or HK$28 at 0% growth. L8 104%: High. Only 3 usable peers | **Hold** | HK$18.52, -37% | Yes |
+| **Crystal International**, HK$3.20 | P/E 7.1x. DCF HK$6.9, 40% a year. Peers HK$9.9. No High finding | **Hold**, only because its audit opinion and share pledges couldn't be read | HK$6.18, +93% | **First share whose numbers earn a Buy** |
+| **BOC Hong Kong**, HK$31.40 | Fair P/B 2.02x, so HK$64.6. Peers' median P/B about 0.8x against its own 0.98x: methods disagree | **Hold** | HK$42.80, +36% | Too cautious |
+
+### Start-ups
+
+| Entity | Main numbers | Decision | What happened next | Looks right? |
+|---|---|---|---|---|
+| **MoneyHero** | S1 20 months. S5 43% (Warning). As a listed share: operating loss (High) and L9 190% (High) on its June 2023 accounts | **Don't invest** | US$3.35 to US$1.10 in a year | Yes. After the US$100m it raised at closing, L9 may no longer be High. Then it is Invest with conditions |
+| **Oddity Tech**, US$35 | Makes cash. Sales +46%. DCF US$48.6 at 8%, US$29.2 at 11% | **Invest with conditions:** no beta, so no completed valuation | US$40.12, +15% | Yes |
+| **Onion Global**, US$7.25 | Makes cash. M4 positive. First quarter 2021: sales down about 7%, value of goods sold down 22.5% | **Invest with conditions:** no completed valuation | About US$1.40. Any change in its share ratio wasn't checked | Too soft |
+
+### Bonds, funds, cash, gold and alternatives
+
+| Entity | Main numbers | Decision | Looks right? |
+|---|---|---|---|
+| **HKT 3.25% 2029** | Baa2 / BBB. No dated price found, so B1 can't be calculated | **Hold** | Not a full test |
+| **Shui On 5.5% 2026** | Unrated: Warning. No dated price found. L17 below 1.00x, L16 above | **Hold** | Not a full test |
+| **ChinaAMC HK-US AI ETF (3140)** | F3 9.1%, F5 HK$545m (Warning). Under one year old, so no F1. Custodian not found | **Buy** | Not certain: no one-year record |
+| **Fidelity Greater China Fund** | F6: -8.9% over five years, index +27.0%: High. F3 at 10% | **Hold** | Yes |
+| **WeLab Bank, 3 months** | 3.15%. HK$200,000 above the limit | **Deposit with conditions** | Yes |
+| **Bank of East Asia, 3 months** | 3.05%. HK$200,000 above the limit | **Deposit with conditions** | Yes |
+| **Luk Fook gold, 1 tael** | HK$37,146 against a gold value of about HK$33,480: G1 +10.9%, High. Selling back loses 13% | **Hold** | Yes |
+| **ICBC (Asia) paper gold** | No handling fee. The gap between its buying and selling price isn't published | **Buy** | Not a full test |
+| **Hamilton Lane Private Assets Fund** | Net yearly return since launch 15.4% (Class I), 14.4% (Class R). Bought back every share offered so far, from a third-party summary. Borrowing about 1% | **Invest** | Yes. Fix 67 works |
+| **Fortune REIT**, HK$4.43 | Net asset value HK$12.21: A2 64% discount, High. Borrowing 26.9% | **Invest with conditions** | Yes |
+
+### Did the rules work?
+
+**29 cases, all with one decision.** Six aren't full tests (Asia Financial, Crystal, both bonds, the new ETF and ICBC). Of the other 23, **17 look right.** The six that don't: Swire (too strict), JM (too harsh), Advance JV (partly), PacWest (too soft), BOC Hong Kong (too cautious) and Onion (too soft).
+
+**Round 4 isn't a clean round.** The count of clean rounds stays at zero.
+
+### Problems found
+
+| # | Type | Problem | Seen in | Proposed fix, not applied |
+|---|---|---|---|---|
+| **68, seen again** | Wrong result | The stress test improves a negative EBITDA | Green Circle: L16 -0.09x becomes -0.07x | As above |
+| **69, confirmed** | Gap | Owners' loans with no repayment date decide the answer | Advance JV | As above |
+| **72** | **Wrong result** | T3 assumes that every loan from other lenders is repaid from cash. Trade finance and gold loans roll over against stock and unpaid invoices, and strong companies refinance | JM (No lend), Chow Tai Fook (saved by a bond sale), Swire (2 years only) | Two changes to T3. **a)** For trade and gold loans, count interest only, up to the value of the stock and unpaid invoices behind them. **b)** If L16 is 1.50x or more in the Downside case and L8 is Healthy, leave out repayments to other lenders and add a refinancing plan as a condition |
+| **73** | Wrong result | K9's Warning doesn't count towards "three Warnings make one High" | PacWest. Western Alliance in round 2 had the same pattern | Let K9's Warning count. Both would become Lend with conditions |
+| **74** | Gap | Nothing asks how much is sold to companies under the same owner | GreenVector: about 80% of sales, then profit fell 91% | Show the share for every borrower. Above half is High |
+| **75** | Gap | A private company just above 50 staff counts as corporate, so no rule asks for its owner's guarantee, though every bank asked for one | Advance JV | Ask for it from any unlisted company run by its owner |
+| **76** | Poor judgement | The fair price-to-book formula has no floor, and a low beta doubles the value | BOC Hong Kong: 6.8% gives HK$64.6, 8% gives HK$48.6 | Use the same 8% floor as the DCF |
+| **77** | Gap | Falling sales in the latest quarter raise no finding for a start-up | Onion | A fall against the same quarter last year is a Warning |
+
+**Evidence on older open points**
+- **#56, beta at a public offer:** Oddity shows how much it matters. Its yearly return is 20% at an 8% rate and 4.5% at 11%. An industry average beta would settle it.
+- **#57, no Buy yet:** Crystal's figures pass both methods. **A person can open its 2023 annual report and check the audit opinion and share pledges.** If both are clean, it is the first Buy.
+
+### Limits
+
+- **Estimates:** later years of interest and repayments in T3, HKT's interest on leases, Shui On's yearly spending, and capital spending at Swire, which includes its share of joint ventures.
+- **Crystal** rests on its own five-year summary and Yahoo Finance, because its site links its reports to a mirror that isn't allowed.
+- **Peer figures, betas and prices** are from Yahoo Finance. Gold prices are from a comparison site. Deposit rates are from two comparison sites.
+- **News** was searched for every company except JM, Advance JV and the funds, mostly with one search each. The search found nothing on JM. "No default found" isn't proof.
+- **Hang Seng Bank** left the exchange, so its price wasn't available. BOC Hong Kong's peer median uses four banks and an estimate for the fifth.
+- **Not tested:** L10, L12, L14, L15 and the trend flag for most borrowers, and the bank statement method.
+- **One formula from A13.6 now has a real check:** Fidelity publishes an information ratio of -1.49, and ours gives -1.51 from its rounded figures.
+
+**Sources:** [HKT 2024 report](https://www.hkt.com/api-service/assets/e01-2024%20Annual%20Report.pdf), [Swire Properties 2024 report](https://ir.swireproperties.com/en/ir/reports/ar2024.pdf), [Chow Tai Fook 2025 report](https://www.ctfjewellerygroup.com/content/dam/ctfjewellerygroup/ir/financial-report/ar2025_en.pdf), [its bond sale](https://www.cliffordchance.com/news/news/2025/07/clifford-chance-advises-on-chow-tai-fook-jewellery-s-hk-8-8-bill.html), [Shui On Land 2024 report](https://www.shuionland.com/pic/20250423/202504230717144739.pdf), [Advance JV](https://www.sec.gov/Archives/edgar/data/2089447/000149315226040933/form424b4.htm), [GreenVector](https://www.sec.gov/Archives/edgar/data/2078037/000149315226031463/form424b4.htm), [Green Circle](https://www.sec.gov/Archives/edgar/data/1926293/000149315226002087/form424b4.htm), [its delisting](https://s2.q4cdn.com/154085107/files/doc_news/NYSE-American-to-Commence-Delisting-Proceedings-Against-Green-Circle-Decarbonize-Technology-Limited-GCDT-2026.pdf), [JM Group](https://www.sec.gov/Archives/edgar/data/2049717/000121390025120247/ea0226195-17.htm), [its 2025 report](https://www.sec.gov/Archives/edgar/data/2049717/000121390026014380/ea0275514-20f_jmgroup.htm), [Nanyang 2024 report](https://vpr.hkma.gov.hk/statics/assets/doc/100060/ar_24/ar_24.pdf), [Chong Hing 2024 report](https://vpr.hkma.gov.hk/statics/assets/doc/100039/ar_24/ar_24_eng.pdf), [PacWest 2022 report](https://www.sec.gov/Archives/edgar/data/1102112/000162828023005257/pacw-20221231.htm), [Manulife 2025 results](https://www.sec.gov/Archives/edgar/data/1086888/000108688826000007/a4q25pressrelease.htm), [BOC Hong Kong 2024 report](https://www.bochk.com/dam/bochk/desktop/top/aboutus/ir/docs/finreport/bochkholdings/2024ar/e101_fullset.pdf), [Crystal five-year summary](https://ir.crystalgroup.com/en/about/summary.php), [MoneyHero prospectus](https://www.sec.gov/Archives/edgar/data/1974044/000119312523242470/d497333d424b3.htm), [Oddity prospectus](https://www.sec.gov/Archives/edgar/data/1907085/000110465923082792/tm223332-38_424b4.htm), [Onion prospectus](https://www.sec.gov/Archives/edgar/data/1829949/000119312521155568/d32788d424b4.htm), [Fidelity factsheet](https://www.fidelityinternational.com/FILPS/Documents/en/current/mf.en.xx.LU0048580855.pdf), [3140 factsheet](https://fsm.global/sg/fsm/admin/etf/factsheet/factsheet_HKEX_3140.pdf), [Hamilton Lane report](https://www.sec.gov/Archives/edgar/data/1803491/000121390026066804/ea0291054-01_ncsr.htm), [Fortune REIT interim results](https://www.fortunereit.com/wp-content/uploads/2026/08/FortuneREIT_2026IR_Announcement_EN.pdf), [deposit rates](https://www.stashaway.sg/en-HK/r/best-hkd-time-deposit-interest-rates-and-offers) and [second list](https://www.syfe.com/hk/magazine/december-time-deposit-interest-rate-hk/), [gold prices](https://www.hkgoldrate.com/en/). Samsonite's results announcement is on its investor site.
