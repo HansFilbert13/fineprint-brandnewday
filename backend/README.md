@@ -77,6 +77,25 @@ The stage is saved after every step. After a server restart, a run continues whe
 
 If the platform authorises the other two, change the two lines in `config/settings.yaml` and run the smoke test.
 
+## Safeguards added after live runs
+
+Real models on real filings made mistakes that no offline test had shown. Code now handles each of them:
+
+- **Debt** is added up from its parts and checked against the company's stated total, so a line for "borrowings" alone can't hide leases or bonds.
+- **Standard figures** that the researchers missed are filled in from the company's XBRL data at the SEC, each with its page and quote.
+- **One date for the balance sheet.** Figures from two dates are never mixed, and one stray figure can't change which year the accounts are for.
+- **Covenants** count only while their loan is shown to be outstanding.
+- **Warning events** are read by a second model before they count. A risk factor or "in compliance" isn't an event.
+- **A percentage** is never saved as an amount, and an unfinished note is never saved as a fact.
+- **A record with a different name**, such as a parent company, never replaces the company the user typed.
+
+## Known limits
+
+- A live run takes about 10 to 16 minutes. Research differs a little each time, so the wording, the sources and some gaps differ too. The rules, levels and limits don't.
+- The checker and the decision agent now use the same model, because two of the four specified models aren't available to this key.
+- L7, L12 and L14 often show "Not found" for GDS, because the figures weren't found or don't exist. They are never guessed.
+- Listed equity needs a share price and either target prices or enough history for the default DCF. Without them the result is "Hold" or worse.
+
 ## Choices made where the documents were open
 
 - **Critical questions** are counted by their number in A2.3, so COM-1 and LEN-7 are one question. COM-4 isn't critical for a start-up, because A2.3 doesn't list it.

@@ -59,6 +59,13 @@ def test_maintenance_capex_never_exceeds_total_capex():
     assert D(lower.ratio("L16").value) == (Decimal("5403.5") - Decimal("469.7") - 1000) / Decimal("1634.9")
 
 
+def test_maintenance_capex_is_not_guessed_from_total_capex():
+    evidence = gds_evidence(make_case(), make_questions("lender"))
+    evidence.facts = [item for item in evidence.facts if item.item != "depreciation_amortisation"]
+    results = run_rules(evidence)
+    assert results.ratio("L16").result == "not_found" and results.allowed.verdict == "need_more_information"
+
+
 def test_sector_level_is_shown_beside_the_general_level():
     case = make_case()
     case.intake.sector = "Data centres with long contracts"

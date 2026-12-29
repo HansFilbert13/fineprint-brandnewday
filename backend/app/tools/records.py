@@ -11,8 +11,8 @@ from pydantic import Field, field_validator
 from ..data.quotes import is_percentage, number_in_quote
 from ..data.store import new_id
 from ..rules.compare import compare, compare_words
-from ..rules.figures import fact_amount
-from ..schemas import Action, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
+from ..rules.figures import company_words, fact_amount
+from ..schemas import Action, Company, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
 from ..settings import config, event_rules, figure_names
 from .base import Arguments, ToolProblem, tool
 from .services import has_id_number
@@ -222,6 +222,18 @@ class SavePlan(Arguments):
     questions: list[PlannedQuestion] = Field(min_length=1, max_length=30, description="Every checklist question, ordered by effect on the decision")
 
 
+def adopt_match(ctx: "Context", match: Company) -> None:
+    """Uses a public record for the user's company, but only if the name is the same. "Prenetics Global" isn't "Prenetics":
+    a parent or sister company never replaces the one the user typed. They choose it themselves if they meant it."""
+    case = ctx.case
+    if company_words(match.legal_name) == company_words(case.company.legal_name):
+        ctx.store.update_case(ctx.case_id, company=match.model_copy(update={"stock_code": match.stock_code or case.company.stock_code, "confirmed_by_user": False}))
+        return
+    place = f", registered in {match.place_of_registration}" if match.place_of_registration else ""
+    note = f"No public record has exactly this name. The closest is {match.legal_name}{place}. Confirm which company you mean."
+    ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*case.assumptions, note])))
+
+
 @tool("save_plan", "Saves the company match, assumptions and ordered questions for the user to approve. Research can't start until they do.", SavePlan)
 def save_plan(ctx: "Context", agent: str, args: SavePlan) -> dict[str, Any]:
     from ..settings import checklist
@@ -239,8 +251,8 @@ def save_plan(ctx: "Context", agent: str, args: SavePlan) -> dict[str, Any]:
     if args.company_match is not None:
         if args.company_match >= len(case.company_matches):
             raise ToolProblem("There is no company match with that number")
-        match = case.company_matches[args.company_match]
-        ctx.store.update_case(ctx.case_id, company=match.model_copy(update={"stock_code": match.stock_code or case.company.stock_code, "confirmed_by_user": False}))
+        adopt_match(ctx, case.company_matches[args.company_match])
+    case = ctx.case
     if case.goal == "lender":
         listed = ctx.case.company.listed_on_hkex or ctx.case.company.stock_code
         ctx.store.update_case(ctx.case_id, borrower_type="large" if listed else args.borrower_type or case.borrower_type)
@@ -409,6 +421,12 @@ def evidence_status(ctx: "Context", question_id: str) -> tuple[bool, bool, int]:
     return clean_a or (len({document.origin for document in used}) >= 2 and not open_conflict), open_conflict, len(facts)
 
 
+def _usable_facts(ctx: "Context", question_id: str) -> bool:
+    """Facts from a source above Tier D."""
+    sources = page_sources(ctx)
+    return any(fact.question_id == question_id and sources[fact.page_id][0].tier != "D" for fact in ctx.store.facts(ctx.case_id))
+
+
 @tool("set_question_status", "Sets a question's final status. 'verified' is refused unless two independent sources agree, or one Tier A source has nothing against it.", SetQuestionStatus)
 def set_question_status(ctx: "Context", agent: str, args: SetQuestionStatus) -> dict[str, Any]:
     _question(ctx, args.question_id)
@@ -419,6 +437,8 @@ def set_question_status(ctx: "Context", agent: str, args: SetQuestionStatus) -> 
         raise ToolProblem("There is no fact for this question. Use not_found or no_access, and report a gap")
     if args.status == "conflicting" and not open_conflict:
         raise ToolProblem("Log the open conflict first")
+    if args.status in ("not_found", "no_access") and _usable_facts(ctx, args.question_id):
+        raise ToolProblem("There are usable facts for this question, so it isn't 'not found'. Code calculates the ratios later, so a missing ratio isn't a gap. Use verified, single_source or conflicting")
     if args.status in ("not_found", "no_access") and not any(gap.question_id == args.question_id for gap in ctx.store.gaps(ctx.case_id)):
         raise ToolProblem("Report the gap first, with where you looked")
     ctx.store.set_question_status(ctx.case_id, args.question_id, args.status, args.reason)

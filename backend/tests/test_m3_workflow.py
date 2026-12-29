@@ -62,6 +62,15 @@ def test_a_company_outside_hong_kong_is_declined(store):
     assert not store.documents(ctx.case_id)
 
 
+def test_a_parent_with_another_name_never_replaces_the_users_company(store):
+    """Seen live: "Prenetics Limited" was swapped for its Cayman parent and declined. An uncertain match has to ask."""
+    ctx = start(store, goal="startup", company=Company(legal_name="Prenetics Limited"), edgar=FakeEdgar(companies=[(1876431, "Prenetics Global Ltd", "PRE")]), gleif=FakeGleif([Company(legal_name="Prenetics Global Limited", place_of_registration="KY", hong_kong_incorporated=False)]))
+    run_case(ctx)
+    case = ctx.case
+    assert case.stage == "awaiting_approval" and case.company.legal_name == "Prenetics Limited" and case.company_matches[0].legal_name.startswith("Prenetics Global")
+    assert any("Confirm which company you mean" in text for text in case.assumptions) and not in_scope(case.company)
+
+
 def test_a_cayman_company_listed_on_hkex_stays_in_scope(store):
     ctx = start(store)
     run_case(ctx)
@@ -105,6 +114,30 @@ def test_gds_runs_from_intake_to_a_draft_report(store):
     run = store.latest_run(ctx.case_id)
     assert run["models"]["decide"] == config()["models"]["decide"] and run["ended_at"]
     assert {event["stage"] for event in ctx.progress.since(ctx.key, 0)} >= {"researching", "cross_checking", "deciding", "writing", "verifying"}
+
+
+def test_code_fills_in_reported_figures_that_the_researchers_missed(store):
+    """A live run left out depreciation and leases one time in two. The result can't depend on that."""
+    year = {"start": "2025-01-01", "end": "2025-12-31", "form": "20-F", "filed": "2026-04-29"}
+    tag = lambda value, **rest: {"units": {"CNY": [{**year, "val": value, **rest}]}}  # noqa: E731
+    at = lambda value: {"units": {"CNY": [{"end": "2025-12-31", "form": "20-F", "filed": "2026-04-29", "val": value}]}}  # noqa: E731
+    figures = {"entityName": "GDS", "facts": {"us-gaap": {"DepreciationAndAmortization": tag(3459294000), "OperatingLeaseLiabilityCurrent": at(110133000), "OperatingLeaseLiabilityNoncurrent": at(1203487000), "PaymentsToAcquirePropertyPlantAndEquipment": tag(4691137000), "InventoryNet": at(0)}}}
+    models = ScriptedModels()
+    real = models.researcher_financial
+
+    def forgetful(ctx, agent, messages, turn):
+        reply = real(ctx, agent, messages, turn)
+        left_out = ("depreciation_amortisation", "lease_liabilities_current", "lease_liabilities_noncurrent")
+        reply.calls = [item for item in reply.calls if json.loads(item.arguments).get("item") not in left_out]
+        return reply
+    models.researcher_financial = forgetful
+    service = edgar()
+    service.figures = figures
+    ctx = whole_run(store, models, edgar=service)
+    ratios = {ratio.code: ratio.display for ratio in store.ratios(ctx.case_id) if ratio.case_name == "base" and ratio.variant == "main"}
+    assert {code: ratios[code] for code in ("L1", "L3", "L4", "L16")} == {"L1": "0.28x", "L3": "6.15x", "L4": "8.80x", "L16": "0.90x"}
+    capex = [item for item in store.facts(ctx.case_id) if item.item == "capital_spending"]
+    assert [item.value for item in capex] == ["4610.6"]  # A figure that was found by hand is never doubled
 
 
 def test_the_equity_goal_gives_a_different_report_from_the_same_company(store):
@@ -289,6 +322,17 @@ def test_stopping_keeps_partial_results(store):
     models.cross_checker = lambda *rest: ctx.stop.set() or real(*rest)
     run_case(ctx)
     assert ctx.case.stage == "stopped" and store.facts(ctx.case_id) and store.latest_run(ctx.case_id)["ended_at"]
+
+
+def test_questions_about_a_loan_that_was_not_requested_are_not_searched_again(store):
+    from app.agents.checking import relevant_questions, worth_another_round
+    from app.schemas import Intake
+    case = store.add_case(make_case())
+    store.set_questions(case.id, make_questions("lender", LEN_1="not_found", LEN_6="not_found", LEN_7="not_found"))
+    ctx = make_context(store, case)
+    assert not worth_another_round(ctx) and not {"LEN-1", "LEN-6", "LEN-7"} & {question.id for question in relevant_questions(ctx)}
+    store.update_case(case.id, intake=Intake(amount="5000000", currency="HKD", purpose="A new site", collateral="A building"))
+    assert worth_another_round(ctx) and len(relevant_questions(ctx)) == 12
 
 
 def test_one_failed_researcher_does_not_end_the_run(store):

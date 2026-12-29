@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from ..schemas import Case, Question
 from ..settings import checklist, config
 from ..tools import call_tool
+from ..tools.records import adopt_match
 from .common import as_json, case_facts, prompt
 from .models import ModelFailed, run_agent
 from .scope import hkex_code, in_scope
@@ -60,7 +61,7 @@ def _standard_plan(ctx: "Context") -> None:
         case = ctx.case
     if case.company_matches:
         match = next((company for company in case.company_matches if in_scope(company)), case.company_matches[0])
-        ctx.store.update_case(ctx.case_id, company=match.model_copy(update={"stock_code": match.stock_code or case.company.stock_code}))
+        adopt_match(ctx, match)
     ctx.store.set_questions(ctx.case_id, [Question(id=rule["id"], text=rule["text"], order=index, researcher=rule["researcher"], critical=rule["critical"]) for index, rule in enumerate(checklist(case.goal))])
 
 
@@ -73,7 +74,7 @@ def _scope(ctx: "Context") -> str:
         ctx.say("intake", f"{company.legal_name} {why}, so it is in scope. Confirm the company and the plan")
         return "awaiting_approval"
     if other := next((match for match in case.company_matches if in_scope(match)), None):
-        ctx.store.update_case(ctx.case_id, company=other)
+        adopt_match(ctx, other)  # The user still confirms it, or picks it from the matches
         return "awaiting_approval"
     if hkex_code(company.stock_code):
         note = f"The Hong Kong stock code {hkex_code(company.stock_code)} couldn't be checked automatically. Confirm it before research starts."

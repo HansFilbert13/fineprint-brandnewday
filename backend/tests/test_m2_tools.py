@@ -310,6 +310,7 @@ def test_verified_needs_two_origins_or_a_clean_tier_a(store, case):
     save("COM-1", add_page(store, case, "News two says so", "C", "news", origin="scmp"), "News two says so")
     assert set_status("COM-1", "verified")["status"] == "verified"
     save("COM-2", add_page(store, case, "Audited words here"), "Audited words here")
+    assert "usable facts" in set_status("COM-2", "not_found")["error"]
     assert set_status("COM-2", "verified")["status"] == "verified"
     call_tool(ctx, "legal", "report_gap", {"question_id": "COM-5", "item": "news", "tried": ["web"], "request": "Ask the company"})
     assert set_status("COM-5", "not_found")["status"] == "not_found"

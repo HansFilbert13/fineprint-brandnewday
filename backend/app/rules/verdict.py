@@ -93,6 +93,12 @@ def _names(families: list[str]) -> str:
 
 
 # ------------------------------------------------------------------ confidence (A2.3)
+def applies(goal: str, question: Question, *, loan_request: bool, secured: bool) -> bool:
+    """False for a question about a loan request, or about security, when there is none (A2.3)."""
+    rule = next((rule for rule in checklist(goal) if rule["id"] == question.id), {})
+    return not (rule.get("needs_loan_request") and not loan_request) and not (rule.get("needs_security") and not secured)
+
+
 def confidence(goal: str, questions: list[Question], *, loan_request: bool = False, secured: bool = False, caps: list[str] | None = None) -> tuple[str, str]:
     """Counts the open critical questions of A2.3. Questions about a loan request are left out if there is none."""
     rules = {rule["id"]: rule for rule in checklist(goal)}
@@ -100,7 +106,7 @@ def confidence(goal: str, questions: list[Question], *, loan_request: bool = Fal
     single: list[str] = []
     for question in questions:
         rule = rules.get(question.id, {})
-        if not question.critical or (rule.get("needs_loan_request") and not loan_request) or (rule.get("needs_security") and not secured):
+        if not question.critical or not applies(goal, question, loan_request=loan_request, secured=secured):
             continue
         if question.status not in ("verified", "single_source"):
             open_numbers[rule.get("critical_number", hash(question.id))].append(question.id)

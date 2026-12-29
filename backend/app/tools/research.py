@@ -409,7 +409,7 @@ def _other_type(hit: dict[str, Any]) -> str:
     form, exhibit = hit["form"].upper(), hit["file_type"].upper()
     if form.startswith("425"):
         return "pitch_deck"
-    if form.startswith(("F-1", "S-1", "F-4", "S-4", "424B")) and not exhibit.startswith("EX"):
+    if form.startswith(("F-1", "S-1", "F-4", "S-4", "424B", "DRS")) and not exhibit.startswith("EX"):
         return "prospectus"
     if exhibit.startswith(("EX-4", "EX-10")):
         return "loan_agreement"
@@ -451,12 +451,19 @@ def _tags() -> dict[str, dict[str, list[str]]]:
     return load_yaml(CONFIG / "xbrl.yaml")
 
 
+def reportable_figures() -> set[str]:
+    """Figures that can be found in XBRL at all."""
+    return {name for names in _tags().values() for name in names}
+
+
 @tool("edgar_figures", "Returns figures the company reported to the SEC in XBRL, with period, unit and filing, and stores them as a page. Reported figures only. Company measures such as adjusted EBITDA aren't included, so read the results announcement for those.", EdgarFigures)
 def edgar_figures(ctx: "Context", agent: str, args: EdgarFigures) -> dict[str, Any]:
     if unknown := [item for item in args.items if item not in figure_names()]:
-        raise ToolProblem(f"Unknown figure names: {', '.join(unknown)}. Use only: {', '.join(sorted({name for names in _tags().values() for name in names}))}")
+        raise ToolProblem(f"Unknown figure names: {', '.join(unknown)}. Use only: {', '.join(sorted(reportable_figures()))}")
     cik, as_of = _cik(ctx), ctx.case.as_of_date
     reported = ctx.services.edgar.reported_figures(cik)
+    if not isinstance(reported, dict) or not isinstance(reported.get("facts"), dict):
+        raise ToolProblem("The SEC has no XBRL figures for this company. Read the filing itself with edgar_search")
     rows, missing, newest = [], [], None
     for item in args.items:
         found = _reported(reported["facts"], item, as_of, args.year)

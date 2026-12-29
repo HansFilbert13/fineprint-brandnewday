@@ -11,8 +11,11 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Callable, Iterable, Iterator
 
+from bs4 import XMLParsedAsHTMLWarning
+
 from ..settings import config
 
+warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)  # SEC inline XBRL is XHTML, and reads correctly as HTML
 Transcriber = Callable[[bytes], str]  # Takes a PNG, returns the words on it
 MIME = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
@@ -225,11 +228,9 @@ _BLOCKS = {"p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "section"
 
 def html_blocks(content: bytes | str) -> list[str]:
     """Text blocks in reading order. Tables keep their rows, and \\f marks a page break."""
-    from bs4 import BeautifulSoup, Comment, NavigableString, Tag, XMLParsedAsHTMLWarning
+    from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)  # SEC inline XBRL is XHTML, and reads correctly as HTML
-        soup = BeautifulSoup(content, "lxml")
+    soup = BeautifulSoup(content, "lxml")
     for tag in soup(["script", "style", "noscript", "template", "svg", "iframe", "ix:header", "head"]):
         tag.decompose()
     blocks: list[str] = []

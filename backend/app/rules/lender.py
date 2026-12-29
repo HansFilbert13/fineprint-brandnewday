@@ -102,8 +102,8 @@ def clean_base(figures: Figures, history: History | None = None, *, seasonal: bo
     base.tax = get("cash_tax_paid") or (get("income_tax_expense").noted("Tax expense used, because tax paid wasn't found", estimate=True) if get("income_tax_expense") else None)
     capex, depreciation = get("capital_spending"), get("depreciation_amortisation")
     base.maintenance = get("maintenance_capex")
-    if base.maintenance is None and (depreciation or capex):
-        guess = lowest(depreciation, capex) if depreciation and capex else (depreciation or capex)
+    if base.maintenance is None and depreciation:  # Total capex alone isn't an estimate of maintenance (A2.1 #13)
+        guess = lowest(depreciation, capex) if capex else depreciation
         base.maintenance = guess.noted("Maintenance capex estimated as depreciation, but never more than total capital spending", estimate=True)
 
     short, long, borrowings = total_borrowings(figures)

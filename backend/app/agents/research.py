@@ -1,11 +1,18 @@
 """Stage researching: the Supervisor assigns questions, and up to four researchers work at once."""
 from __future__ import annotations
 
+import re
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from ..rules.figures import same_company
 from ..schemas import Question
 from ..settings import checklist, config, event_rules, figure_names
+from ..tools import call_tool
+from ..tools.research import reportable_figures
+from .checking import relevant_questions
 from .common import as_json, case_facts, prompt
 from .context import Assignment, Stopped
 from .models import ModelFailed, run_agent
@@ -44,7 +51,49 @@ def run_research(ctx: "Context") -> bool:
         jobs = [pool.submit(_research, ctx.child(), assignment) for assignment in ctx.assignments]
         for job in jobs:
             job.result()  # Only a stop reaches here. Other failures are already gaps
+    if ctx.round == 1:
+        try:
+            fill_reported_figures(ctx)
+        except Stopped:
+            raise
+        except Exception as error:  # A safety net must never end a run
+            ctx.say("financial", f"Reported figures couldn't be added by code ({type(error).__name__})")
     return True
+
+
+def fill_reported_figures(ctx: "Context") -> int:
+    """Code adds the standard figures that the researchers missed, from the company's own XBRL data at the SEC.
+
+    The result then doesn't depend on an agent remembering every routine figure. Each one still has a page and a quote, and
+    goes through the same checks as an agent's fact. Figures that aren't in XBRL, such as adjusted EBITDA, stay with the agents.
+    """
+    case = ctx.case
+    if not case.company.cik:
+        return 0  # Only for a company whose own SEC record was matched by name
+    home: dict[str, str] = {}
+    for rule in checklist(case.goal):
+        for name in rule.get("figures", []):
+            home.setdefault(name, rule["id"])
+    questions = {question.id for question in ctx.store.questions(ctx.case_id)}
+    wanted = [name for name in home if name in reportable_figures() and home[name] in questions]
+    saved = {(fact.item, fact.period_end) for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and same_company(fact.company, case.company.legal_name)}
+    reported = call_tool(ctx, "financial", "edgar_figures", {"items": wanted}) if wanted else {}
+    added = 0
+    for line in reported.get("text", "").split("\n"):
+        cells = [cell.strip() for cell in line.split(" | ")]
+        if len(cells) != 6 or cells[0] not in home:
+            continue
+        item, _, value, unit, period, _ = cells
+        days = [date.fromisoformat(day) for day in re.findall(r"\d{4}-\d{2}-\d{2}", period)]
+        if not days or (item, days[-1]) in saved or Decimal(value) == 0:
+            continue
+        currency = unit.split("/")[0] if unit != "shares" else None
+        answer = call_tool(ctx, "financial", "save_fact", {"question_id": home[item], "item": item, "value": value, "currency": currency, "unit": "shares" if unit == "shares" else "per_share" if "/" in unit else "currency",
+                                                          "period_start": str(days[0]) if len(days) == 2 else None, "period_end": str(days[-1]), "page_id": reported["page_id"], "quote": line})
+        added += "fact_id" in answer
+    if added:
+        ctx.say("financial", f"Code added {added} reported figures that weren't found by hand")
+    return added
 
 
 def _waiting(ctx: "Context") -> list[Question]:
@@ -52,7 +101,7 @@ def _waiting(ctx: "Context") -> list[Question]:
     questions = ctx.store.questions(ctx.case_id)
     if ctx.round == 1:
         return questions
-    return [question for question in questions if question.status in ("open", "conflicting", "not_found", "no_access") or (question.critical and question.status == "single_source")]
+    return [question for question in relevant_questions(ctx) if question.status in ("open", "conflicting", "not_found", "no_access") or (question.critical and question.status == "single_source")]
 
 
 def _fill(ctx: "Context", waiting: list[Question]) -> None:

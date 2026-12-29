@@ -9,9 +9,11 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel, Field
 
 from ..rules.compare import compare
+from ..rules.engine import has_loan_request, is_secured
 from ..rules.figures import same_company
+from ..rules.verdict import applies
 from ..data.quotes import find_quote
-from ..schemas import Fact
+from ..schemas import Fact, Question
 from ..settings import config, event_rules
 from ..tools.records import describe_fact, evidence_status, page_sources, stored_rates
 from .common import as_json, case_facts, prompt
@@ -156,4 +158,10 @@ def worth_another_round(ctx: "Context") -> bool:
     """Search again only while rounds are left and something that decides the case is open."""
     if ctx.round >= config()["limits"]["research_rounds"] or ctx.out_of_time():
         return False
-    return any(question.critical and question.status not in ("verified", "single_source") for question in ctx.store.questions(ctx.case_id))
+    return any(question.critical and question.status not in ("verified", "single_source") for question in relevant_questions(ctx))
+
+
+def relevant_questions(ctx: "Context") -> list[Question]:
+    """Without a loan request, questions about its purpose, security and approval can't be answered, so they aren't searched again."""
+    case = ctx.case
+    return [question for question in ctx.store.questions(ctx.case_id) if applies(case.goal, question, loan_request=has_loan_request(case), secured=is_secured(case))]
