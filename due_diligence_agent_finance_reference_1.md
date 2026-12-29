@@ -8,7 +8,7 @@ This file joins the investment workflow, the ratios, the warning levels and the 
 
 > **Not signed off yet.** An AI assistant compared the levels and rules with professional sources. No qualified person has approved them. Reviewers sign in part C. **Section C4 shows how well each part has been checked.**
 
-> **Rule version 6, frozen on 30 December 2026.** Rounds 1 and 2 ran 71 tests, round 3 ran 12 and round 4 ran 29. **Round 4 wasn't clean:** it left ten problems open (A14). Hans approved every change up to version 5. Dixon approved the five fixes from round 3 on 30 December 2026, and **Hans still has to confirm them** (C1). Frozen means no formula, level or decision rule changes without approval. It doesn't mean a qualified person has signed them off. Section C5 has the terms.
+> **Rule version 6, frozen on 30 December 2026.** Rounds 1 and 2 ran 71 tests, round 3 ran 12 and round 4 ran 29. **Round 4 wasn't clean.** Ten problems are open (A14). Hans approved every change up to version 5. Dixon approved the five fixes from round 3 on 30 December 2026, and **Hans still has to confirm them** (C1). Frozen means no formula, level or decision rule changes without approval. It doesn't mean a qualified person has signed them off. Section C5 has the terms.
 
 **What this file is ready for**
 
@@ -1536,7 +1536,7 @@ Expected results under the current rules. **These cases shaped the rules, so the
 | **Li Ning** (2331.HK), 17 March 2023, HK$57.70 [A84] | E1 0.96x, Warning. P/E 32.8x. Cash flow before working capital fell 31%, so the latest year is used. Weighted DCF value HK$30.9. The price needs 35% first-year growth, against 14.3% actual. Yearly return -11% | Do not progress | **Sell** | Shares fell nearly 70% in 2023 |
 | **Tencent** (0700.HK), 20 March 2024, HK$288.9 [A85] | E1 1.93x, E4 3.9x, Healthy. P/E 21.9x. Before working capital, cash flow rose 38%, so the latest year is used. Weighted DCF value HK$326. The price needs 7% growth, against 10% actual. Yearly return 14%, above the required 10%. Only one method, so it can't be Buy | Watch | **Hold** | HK$519.50 a year later |
 | **Credit Suisse**, 9 February 2023 [A86] | K1 14.1%, K2 144%. K5 121.7%: Warning. K6 on ROE of -16.1%, K7 loss for the year and CHF 110.5bn of withdrawals in a quarter: High in two families | Do not progress | **No lend** | Taken over by UBS in March 2023 |
-| **HSBC**, 2024 [A87] | K1 14.9%. K4 2.4% and K5 50.2%, Warning. ROE 13.6% | Send to approver | **Lend** | ROTE 17.2% excluding notable items in 2025 |
+| **HSBC**, 2024 [A87] | K1 14.9%. K4 2.4% and K5 50.2%, Warning. ROE 13.6% as reported, about 10.7% without the gain on selling its Canadian bank (estimate, K6) | Send to approver | **Lend** | ROTE 17.2% excluding notable items in 2025 |
 | **ZhongAn** (6060.HK), 2020 [A88] | N2 120.9%, 113.3%, 102.5%, improving: Warning. N3 on ROE of 1.5%: High | Watch | **Hold** | 99.4% in the first half of 2021 |
 | **WeWork**, August 2019 [A89] | S1 about 17 months on net loss, an estimate. S6 about 24x, Warning\*. Founder leased buildings to the company: High | Progress only if conditions are met | **Invest with conditions** | Listing withdrawn weeks later |
 | **Klook**, November 2025 [A90] | M1 16.7%, M4 above zero. "Largest" claim rests on a report it paid for: not proven | Hold: cash and other questions open | **Don't invest for now** | Not checked |
@@ -2092,7 +2092,8 @@ The GDS, Evergrande, bond and AIA test values were recalculated, and every formu
 | Bank liquidity minimums | [A73] |
 | CR-G-2 consultation closes on 11 January 2027 | [A3] |
 | High-risk AI use, and the duty to notify the SFC | [A22] [A23] |
-| Trading costs | Search extracts of IRD, SFC and Investor and Financial Education Council pages |
+
+Trading costs were checked again too, but only in search extracts of pages from the Inland Revenue Department, the SFC and the Investor and Financial Education Council.
 
 **Still not rechecked:** expected credit loss, takeover and ownership rules, and most of the rules for funds, gold and alternatives.
 
@@ -2138,7 +2139,7 @@ The earlier Li Ning test used 2022 cash flow of RMB 2.083 billion, which was bef
 | **May change soon** | Rule 13.50A going-concern exception, Chapters 14 and 14A, CR-G-2, S&P's draft levels | Use, and recheck on the dates in A14 |
 | **Our own judgement** | Levels marked with an asterisk, and the trend flag | Warning at most, until a finance reviewer approves |
 | **Our own judgement, already in use** | The five exceptions in A2.2, stress cases, families, decision tables, loan periods, SME and corporate rules and the DCF recipe | Use as written. Hans approved them for testing, except the version 6 fixes, which only Dixon has approved. A finance reviewer hasn't signed them yet |
-| **No real test yet** | Formulas in A13.6, and the SME document lists and bank statement method in A3.11. Round 3 tried its other SME steps on partial figures only | Test before use in a report |
+| **No real test yet** | Formulas in A13.6, and the SME document lists and bank statement method in A3.11. Its other steps were tested on six real SMEs | Test before use in a report |
 
 **What this check can't do.** It was done by an AI, mostly from search extracts and professional summaries. It doesn't replace the finance reviewers (C2) or the rulebook check (C3).
 

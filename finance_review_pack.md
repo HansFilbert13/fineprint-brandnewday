@@ -64,7 +64,7 @@ Dixon approved the five fixes. These details were chosen while writing them, and
 | **Benchmark found** | E1, E6, S1 to S3 | **Approve** | S3 has no test with real customer data |
 | **Benchmark found** | C2, B1, B2, B5, F3, F5, A1, A3 | **Approve** | B1 uses long-run default rates, not today's. F5's level comes from US funds |
 | **Benchmark found** | K1 to K3, K5, N1, N2 | **Approve** | N1 fits Hong Kong's scale. A foreign insurer must be read on its own: Manulife's 136% is well above Canada's 100% target |
-| **From the arithmetic** | L16, E4, E5, E9, B1, K6, K7 (loss for the year), N3, M4, A5 | **Approve** | L16 with L17 separated failing from sound borrowers in every round |
+| **From the arithmetic** | L16, E4, E5, E9, B1, K6, K7 (loss for the year), N3, M4, A5 | **Approve** | Together, L16 and L17 rejected the clearly failing borrowers: Country Garden, New World, Emperor and Green Circle. **They don't separate the middle.** In round 4, Shui On, Swire, JM Group and Chow Tai Fook all failed L17 only. T3 decided between them, and T3 has known faults (72) |
 | **No benchmark** | L18, K7 (quarterly loss) | **Approve, and keep testing** | L18 flagged Masonglory and Advance JV. The K7 test has caught **one** bank, the one it was written for. Eight other banks pass it |
 | **No benchmark** | K7 (deposit levels) | **Approve** | Western Alliance lost 11% in the quarter its shares fell 65%. Credit Suisse also lost deposits fast |
 | **No benchmark** | L6, L7, L11, L12, trend flag | **Keep capped at Warning** | They fire often and rarely matter alone. The trend flag is barely tested |
