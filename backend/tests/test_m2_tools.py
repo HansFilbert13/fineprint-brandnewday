@@ -222,8 +222,9 @@ def test_edgar_search_reads_the_real_exhibit_and_save_fact_checks_it(store, case
     kept = store.facts(case.id)[0]
     assert (kept.value, kept.currency, kept.scale, kept.saved_by) == ("5403462", "RMB", "thousand", "researcher_financial")
     assert call_tool(ctx, "financial", "save_fact", fact)["already_saved"]
+    assert "already_saved" not in call_tool(ctx, "financial", "save_fact", {**fact, "question_id": "LEN-3"})  # One passage can answer two questions
     loss = call_tool(ctx, "financial", "save_fact", {**fact, "item": "operating_profit", "value": "(55,750)", "quote": "Loss from operations | 1,000 | (55,750)"})
-    assert store.facts(case.id)[1].value == "-55750" and loss["fact_id"]
+    assert store.facts(case.id)[2].value == "-55750" and loss["fact_id"]
     for wrong, words in (({"quote": "Adjusted EBITDA | 9,999,999"}, "isn't in the quote"), ({"value": "4,000", "quote": "made up row 4,000"}, "quote isn't on that page"), ({"question_id": "LEN-99"}, "isn't a question"), ({"event_rule": "x"}, "Unknown event"),
                          ({"period_start": None}, "period_start"), ({"value": 5403.4}, "valid string"), ({"page_id": "page_x"}, "isn't stored")):
         assert words in call_tool(ctx, "financial", "save_fact", {**fact, "item": "revenue", **wrong})["error"], wrong

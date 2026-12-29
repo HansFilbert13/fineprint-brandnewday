@@ -2,18 +2,19 @@
 from __future__ import annotations
 
 import threading
-from typing import TYPE_CHECKING, Callable
+from typing import Callable
 
 from ..data.sessions import Owner, SessionStore
 from ..data.store import RUNNING
-
-if TYPE_CHECKING:
-    from .context import Context
+from .context import Context, Progress, Services
+from .graph import run_case
 
 
 class Jobs:
-    def __init__(self, sessions: SessionStore, runner: Callable[["Context"], None] | None = None):
+    def __init__(self, sessions: SessionStore, services: Services | None = None, progress: Progress | None = None, runner: Callable[[Context], None] = run_case):
         self._sessions = sessions
+        self.services = services or Services()
+        self.progress = progress or Progress()
         self._runner = runner
         self._running: dict[tuple[str, str], tuple[threading.Thread, threading.Event]] = {}
         self._lock = threading.Lock()
@@ -25,8 +26,6 @@ class Jobs:
 
     def start(self, owner: Owner, case_id: str) -> bool:
         """Starts or continues a case from its saved stage. False if it is already running."""
-        if self._runner is None:
-            return False
         key, stop = (owner.user_id, case_id), threading.Event()
         with self._lock:
             job = self._running.get(key)
@@ -39,10 +38,8 @@ class Jobs:
         return True
 
     def _run(self, owner: Owner, case_id: str, stop: threading.Event) -> None:
-        from .context import Context
-
         try:
-            self._runner(Context(owner.store, case_id, stop))
+            self._runner(Context(owner.store, case_id, stop, self.services, self.progress, owner.user_id))
         finally:
             self._sessions.release(owner)
 
@@ -58,8 +55,6 @@ class Jobs:
 
     def resume_all(self, owner: Owner) -> None:
         """After a restart the key is only available again at login, so interrupted runs continue then."""
-        if self._runner is None:
-            return
         for case in owner.store.list_cases():
             waiting = case.stage == "intake" and (case.pending_question or owner.store.latest_run(case.id) is None)
             if case.stage in RUNNING and not waiting:

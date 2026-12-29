@@ -1,7 +1,9 @@
 """What one run carries: the owner's store, the search index, outside services, limits and progress."""
 from __future__ import annotations
 
+import copy
 import threading
+import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -59,6 +61,11 @@ class Services:
     web: Any = field(default_factory=WebReader)
     models: Any = None
 
+    def __post_init__(self) -> None:
+        if self.models is None:
+            from .models import Models
+            self.models = Models()
+
 
 @dataclass
 class Assignment:
@@ -80,6 +87,7 @@ class Context:
         self.finished_reason: str | None = None
         self.inbox: dict[str, Any] = {}  # Results handed in by submit_decision, for one agent at a time
         self.search_hits: dict[str, SearchHit] = {}
+        self.deadline = time.monotonic() + config()["limits"]["run_minutes"] * 60
         self._searches: dict[tuple[int, str], int] = defaultdict(int)
         self._lock = threading.Lock()
         self._index: CaseIndex | None = None
@@ -94,6 +102,16 @@ class Context:
             if self._index is None:
                 self._index = CaseIndex(self.store, self.case_id)
             return self._index
+
+    def child(self) -> "Context":
+        """For an agent working at the same time as others: shared evidence and limits, but its own inbox."""
+        self.index  # Opened once, before it is shared
+        other = copy.copy(self)
+        other.inbox = {}
+        return other
+
+    def out_of_time(self) -> bool:
+        return time.monotonic() > self.deadline
 
     def private_pages(self) -> set[str]:
         """Pages of files the user uploaded. Their words and figures never go into a web search."""

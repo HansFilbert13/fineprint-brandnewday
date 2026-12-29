@@ -387,9 +387,13 @@ class OwnerStore:
         return [Claim(**row["body"]) for row in self._rows("claims", ["id", "body"], case_id=case_id)]
 
     def _change_body(self, table: str, case_id: str, row_id: str, model: type, changes: dict[str, Any]) -> Any:
-        body = {**self._one(table, ["id", "body"], case_id=case_id, id=row_id)["body"], **changes}
-        checked = model(**body)
-        self._update(table, row_id, {"body": checked.model_dump(mode="json")})
+        """Reads, checks and saves one record inside one transaction, so two agents can't undo each other's change."""
+        with self._write() as db:
+            found = self._rows(table, ["id", "body"], db=db, case_id=case_id, id=row_id)
+            if not found:
+                raise NotFound(f"{table[:-1]} not found")
+            checked = model(**{**found[0]["body"], **changes})
+            db.execute(f"UPDATE {table} SET body = ? WHERE id = ?", [self._cipher.seal(table, row_id, "body", checked.model_dump(mode="json")), row_id])
         return checked
 
     def update_claim(self, case_id: str, claim_id: str, **changes: Any) -> Claim:
@@ -457,17 +461,23 @@ class OwnerStore:
         return report
 
     def save_section(self, case_id: str, report_id: str, section: Section) -> None:
-        """Replaces one section. Sentences are separate rows, so each keeps its own citation result."""
-        report = self._one("reports", case_id=case_id, id=report_id)
-        old = [row["id"] for row in self._rows("report_sentences", ["id", "section"], case_id=case_id, report_id=report_id) if row["section"] == section.key]
+        """Replaces one section. Sentences are separate rows, so each keeps its own citation result.
+
+        Several writers save at once, so the shared actions record is read and changed inside one transaction.
+        """
         sealed = [self._seal_row("report_sentences", {"id": sentence.id, "case_id": case_id, "report_id": report_id, "position": index, "section": section.key,
                                                       "body": sentence.model_dump(mode="json")}) for index, sentence in enumerate(section.sentences)]
+        actions = [action.model_dump(mode="json") for action in section.actions]
         with self._write() as db:
-            db.executemany("DELETE FROM report_sentences WHERE id = ?", [[row_id] for row_id in old])
+            found = self._rows("reports", ["id", "actions"], db=db, case_id=case_id, id=report_id)
+            if not found:
+                raise NotFound("report not found")
+            for row in self._rows("report_sentences", ["id", "section"], db=db, case_id=case_id, report_id=report_id):
+                if row["section"] == section.key:
+                    db.execute("DELETE FROM report_sentences WHERE id = ?", [row["id"]])
             for row in sealed:
                 self._insert_sealed(db, "report_sentences", row)
-        actions = {**report["actions"], section.key: [action.model_dump(mode="json") for action in section.actions]}
-        self._update("reports", report_id, {"actions": actions})
+            db.execute("UPDATE reports SET actions = ? WHERE id = ?", [self._cipher.seal("reports", report_id, "actions", {**found[0]["actions"], section.key: actions}), report_id])
 
     def update_sentence(self, case_id: str, sentence_id: str, **changes: Any) -> Sentence:
         return self._change_body("report_sentences", case_id, sentence_id, Sentence, changes)

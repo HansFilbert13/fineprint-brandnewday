@@ -174,6 +174,18 @@ def test_four_researchers_write_at_once(store):
     assert sqlite3.connect(store.path).execute("PRAGMA journal_mode").fetchone()[0] == "wal"
 
 
+def test_sections_saved_at_the_same_time_are_all_kept(store):
+    from concurrent.futures import ThreadPoolExecutor
+    case = store.add_case(make_case())
+    keys = ["decision_summary", "company_snapshot", "analysis", "contradictions", "risks_and_changes", "actions", "coverage", "sources"]
+    action = Action(what="Request the facility letters", why="Unproven", owner="Manager", when="Now", finding_id="find_1")
+    for _ in range(10):
+        report = store.start_report(case.id)
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(lambda key: store.save_section(case.id, report.id, Section(key=key, actions=[action])), keys))
+        assert [section.key for section in store.report(case.id).sections] == keys
+
+
 # ------------------------------------------------------------------ (g) no source, no fact
 def test_facts_need_a_real_page_quote_and_date(store):
     case = store.add_case(make_case(as_of=date(2026, 6, 30)))

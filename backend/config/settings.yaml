@@ -14,7 +14,11 @@ models:
 spec_models: {research: Qwen3.8-Flash, check: Qwen3.8-Max, decide: Kimi-K3.1-Pro, write: DeepSeek-V4.1-Flash-1017}
 model_fallbacks:
   check: "Qwen3.8-Max returned HTTP 430 'Unauthorized Model' for this key on 2026-12-29. DeepSeek is a different family from the Qwen researchers, so checkers don't share their blind spots."
-  decide: "Kimi-K3.1-Pro returned HTTP 430 'Unauthorized Model' for this key on 2026-12-29."
+  decide: "Kimi-K3.1-Pro returned HTTP 430 'Unauthorized Model' for this key on 2026-12-29. DeepSeek answered a test decision in 6 to 9 seconds and stayed inside the limits. Qwen3.8-Flash timed out three times out of three."
+# Extra options for a role. Low effort made Qwen3.8-Flash three times faster on a real GDS filing page, with every figure still right.
+model_options:
+  research: {reasoning_effort: low}
+  vision: {reasoning_effort: low}
 model_call: {timeout_seconds: 150, retries: 1, max_tokens: 8000, temperature: 0.1, concurrency: 6}
 
 # ---------------------------------------------------------------- limits (PRD 7.5)
@@ -34,6 +38,8 @@ limits:
   max_pages_per_document: 1500
   scanned_pages_per_document: 40
   page_characters: 6000
+  conversation_characters: 140000
+  citation_checks_at_once: 6
   news_extract_characters: 1500
   edgar_requests_per_second: 8
   session_hours: 12

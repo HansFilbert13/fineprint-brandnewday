@@ -92,7 +92,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         currency = _CURRENCIES.get(currency.strip().upper(), currency.strip().upper())
     company = args.company or ctx.case.company.legal_name
     for fact in ctx.store.facts(ctx.case_id):
-        if (fact.item, fact.value, fact.text_value, fact.page_id, fact.period_end, fact.company, fact.event_rule) == (args.item, value, args.text_value, args.page_id, args.period_end, company, args.event_rule):
+        # The question is part of the comparison: one passage can answer two questions.
+        if (fact.question_id, fact.item, fact.value, fact.text_value, fact.page_id, fact.period_end, fact.company, fact.event_rule) == (args.question_id, args.item, value, args.text_value, args.page_id, args.period_end, company, args.event_rule):
             return {"fact_id": fact.id, "already_saved": True}
     fact = ctx.store.add_fact(ctx.case_id, question_id=args.question_id, company=company, scope=args.scope, item=args.item, value=value, text_value=args.text_value, unit=unit, currency=currency, scale=args.scale,
                               period_start=args.period_start, period_end=args.period_end, event_rule=args.event_rule, page_id=args.page_id, quote=args.quote, saved_by=f"researcher_{agent}", restated=args.restated)

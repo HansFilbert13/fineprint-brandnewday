@@ -21,5 +21,6 @@ def registered_in_hong_kong(company: Company) -> bool:
 
 
 def in_scope(company: Company) -> bool:
-    # A stock code alone is only a claim. The intake step sets listed_on_hkex once the code matches the company.
-    return company.listed_on_hkex is True or registered_in_hong_kong(company)
+    """A stock code alone is only a claim, until a source or the user confirms it."""
+    confirmed_code = company.confirmed_by_user and hkex_code(company.stock_code) is not None
+    return company.listed_on_hkex is True or registered_in_hong_kong(company) or confirmed_code
