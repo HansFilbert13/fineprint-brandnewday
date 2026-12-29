@@ -8,15 +8,15 @@ This file joins the investment workflow, the ratios, the warning levels and the 
 
 > **Not signed off yet.** An AI assistant compared the levels and rules with professional sources. No qualified person has approved them. Reviewers sign in part C. **Section C4 shows how well each part has been checked.**
 
-> **Rule version 6, frozen on 30 December 2026.** Rounds 1 and 2 ran 71 tests, and round 3 ran 12 more. Hans approved every change up to version 5. Dixon approved the five fixes from round 3 on 30 December 2026, and **Hans still has to confirm them** (C1). Frozen means no formula, level or decision rule changes without approval. It doesn't mean a qualified person has signed them off. Section C5 has the terms.
+> **Rule version 6, frozen on 30 December 2026.** Rounds 1 and 2 ran 71 tests, round 3 ran 12 and round 4 ran 29. **Round 4 wasn't clean:** it left ten problems open (A14). Hans approved every change up to version 5. Dixon approved the five fixes from round 3 on 30 December 2026, and **Hans still has to confirm them** (C1). Frozen means no formula, level or decision rule changes without approval. It doesn't mean a qualified person has signed them off. Section C5 has the terms.
 
 **What this file is ready for**
 
 | Use | Ready? | What is missing |
 |---|---|---|
-| **Building the calculator and agent** | Yes, but keep every level easy to change | Hans confirms the version 6 fixes (C1). The PRD, specification and build plan must match this file |
+| **Building the calculator and agent** | Yes, but keep every level easy to change | Hans confirms the version 6 fixes (C1), and both reviewers decide the ten round 4 proposals (A14). The PRD, specification and build plan must match this file |
 | **Internal testing and a labelled demo** | Yes | Say that the rules aren't signed off |
-| **Real lending or investment decisions** | **No** | Two clean test rounds in a row, two finance reviewers (C2) and the Listing Rules check (C3) |
+| **Real lending or investment decisions** | **No** | **1.** Two clean test rounds in a row: the count is **zero** after four rounds. **2.** Two reviewers' signatures (C2): prepared in the [review pack](finance_review_pack.md), none signed. **3.** The Listing Rules check by a person (C3): not started |
 
 ### Contents
 
@@ -548,12 +548,12 @@ Both presumptions can be rebutted with evidence.
 |---|---|
 | **Business under 1 year old** | Has traded for less than 1 year |
 | **Start-up** | Not listed, spends more cash than its business brings in, and relies on investors' money |
-| **SME** | Not listed. Fewer than **100** people engaged in manufacturing, or fewer than **50** in any other business. This is Hong Kong's official definition [A104]. **Our addition:** the whole group's yearly sales are HK$500 million or less [A119] |
+| **SME** | Not listed. Fewer than **100** people engaged in manufacturing, or fewer than **50** in any other business. This is Hong Kong's official definition [A104]. **Our addition:** the whole group's yearly sales are HK$500 million or less [A122] |
 | **Large or listed company** | Everyone else, except banks and insurers |
 
 If the number of people or the group's sales aren't known, treat an unlisted company as an SME and label it an assumption.
 
-**Why the group sales line.** Without it, a small holding company in a large group would count as an SME. HK$500 million comes from HKMA's 2023 consultation on bank capital rules. **Confirm it in the final law.**
+**Why the group sales line.** Without it, a small holding company in a large group would count as an SME. The Banking (Capital) Rules use the same line for a "small business": yearly sales of HK$500 million or less, for the company or for its whole group (V) [A122]. In force since 1 January 2025 [A123].
 
 **Documents and guarantees for each type** are in A3.11.
 
@@ -1483,12 +1483,12 @@ The CET1 figure comes from the results call and the two AIA amounts from a summa
 
 ### A13.6 Formulas with no real test yet
 
-Updated after rounds 1 and 2.
+Updated after round 4.
 
-- **Lender:** L10, L12, L14, and T1 to T4 on a real loan request. L18 is new in version 6
-- **Listed equity:** E8 (no pledge data was found) and the theoretical ex-rights price. No share has earned a Buy yet
+- **Lender:** L10, L14, L15, and the bank statement method. T1 to T4 and L18 were tested on real SME accounts with invented loans, not on a real loan request
+- **Listed equity:** E8 (no pledge data was found) and the theoretical ex-rights price. No share has earned a Buy yet. Crystal International's figures would, once its audit opinion is read (test log, round 4)
 - **Start-up:** S3 with real customer data, M2 and M3
-- **Funds and alternatives:** tracking error, Sharpe, information ratio, drawdown, IRR from cash flows, and a private fund that is still open
+- **Funds and alternatives:** tracking error, Sharpe, drawdown and IRR from cash flows. The information ratio was checked against one published figure (-1.49, ours -1.51 from rounded inputs)
 
 Bond yield and duration were calculated on a real bond but not compared with a published figure. Each item needs one real case before it is used in a demo.
 
@@ -1534,7 +1534,7 @@ Expected results under the current rules. **These cases shaped the rules, so the
 | Case | Key values | Step now | Decision | What happened |
 |---|---|---|---|---|
 | **Li Ning** (2331.HK), 17 March 2023, HK$57.70 [A84] | E1 0.96x, Warning. P/E 32.8x. Cash flow before working capital fell 31%, so the latest year is used. Weighted DCF value HK$30.9. The price needs 35% first-year growth, against 14.3% actual. Yearly return -11% | Do not progress | **Sell** | Shares fell nearly 70% in 2023 |
-| **Tencent** (0700.HK), 20 March 2024, HK$288.9 [A85] | E1 1.93x, E4 3.9x, Healthy. P/E 21.9x. Cash flow rose 89%, so the 3-year average is used. Weighted DCF value HK$266. The price needs 12% growth, against 10% actual. Yearly return 7%, below the required 10%. **Version 1 method:** not yet recalculated before working capital | Watch | **Hold** | HK$519.50 a year later |
+| **Tencent** (0700.HK), 20 March 2024, HK$288.9 [A85] | E1 1.93x, E4 3.9x, Healthy. P/E 21.9x. Before working capital, cash flow rose 38%, so the latest year is used. Weighted DCF value HK$326. The price needs 7% growth, against 10% actual. Yearly return 14%, above the required 10%. Only one method, so it can't be Buy | Watch | **Hold** | HK$519.50 a year later |
 | **Credit Suisse**, 9 February 2023 [A86] | K1 14.1%, K2 144%. K5 121.7%: Warning. K6 on ROE of -16.1%, K7 loss for the year and CHF 110.5bn of withdrawals in a quarter: High in two families | Do not progress | **No lend** | Taken over by UBS in March 2023 |
 | **HSBC**, 2024 [A87] | K1 14.9%. K4 2.4% and K5 50.2%, Warning. ROE 13.6% | Send to approver | **Lend** | ROTE 17.2% excluding notable items in 2025 |
 | **ZhongAn** (6060.HK), 2020 [A88] | N2 120.9%, 113.3%, 102.5%, improving: Warning. N3 on ROE of 1.5%: High | Watch | **Hold** | 99.4% in the first half of 2021 |
@@ -1547,6 +1547,7 @@ Expected results under the current rules. **These cases shaped the rules, so the
 | **Yucaipa II**, 2008 fund held by CalPERS [A95] | A4 0.89x, Healthy. A5 0.91x: core test fails. Net IRR -1.3% | Avoid | **Don't invest** | Lost money |
 
 - **DCF assumptions:** cost of equity 10%, exchange rates of RMB 0.877 and 0.922 per HK$.
+- **Tencent before working capital, RMB billion [A124]:** 2023: 167.0 - 19.2 = 147.8. 2022: 88.4 + 18.5 = 106.9. Growth 9.8%. Yearly return 20% at a 9% cost of equity and 10% at 11%. At 0% starting growth the value is HK$218, a return of 0%.
 - **DCF inputs, RMB billion, version 1 method** (after working capital). For Li Ning, version 2 adds back working capital of 1.133 in 2022 and takes out 0.826 in 2021. That gives 2.236 and 3.257
 
 | | Li Ning, 2022 [A84] | Tencent, 2023 [A85] |
@@ -1560,7 +1561,7 @@ Expected results under the current rules. **These cases shaped the rules, so the
 | Diluted shares, billion | 2.633, as reported | 9.610, as reported |
 | Yearly return at a 9% / 11% cost of equity | -8% / -13% (version 2) | 12% / 3% |
 
-- **Tencent's stakes in other companies** (about RMB 888 billion) are left out. With them the value is HK$367 and the yearly return 19%. That is above the required return, but the step would still be "watch", because a second method is missing.
+- **Tencent's stakes in other companies** (about RMB 888 billion) are left out. They would add to the value, but the step would still be "watch", because a second method is missing.
 - **What the 50% rule changed under version 1.** On the latest year alone, Li Ning would be HK$19 and -23.5%, and Tencent HK$368 and +19%. Neither step would change.
 - **Li Ning's inputs come from its 2020, 2021 and 2022 annual reports.** It had no bank borrowings at the end of 2022.
 - **Why data sites disagreed on Li Ning's 2022 capital spending, RMB billion:** one shows 2.044, which leaves out intangibles and investment property. Another shows 1.830, which leaves out property prepayments and investment property. The full figure is 2.184.
@@ -1574,9 +1575,24 @@ Expected results under the current rules. **These cases shaped the rules, so the
 
 | When | Item | Until then |
 |---|---|---|
-| **Before the decision code is written** | Hans confirms the five version 6 fixes (C1) | Code can start on version 6 |
+| **Before the decision code is written** | Hans confirms the five version 6 fixes (C1). Both reviewers decide 68 to 77 below, **starting with 68 and 72** | Code can start on version 6. Keep T3 and the stress test easy to change |
 | **Before anyone relies on a result** | Two clean test rounds, finance reviewers (C2) and the rulebook check (C3) | Internal testing only |
 | **Can wait** | Everything else below | The written rule or a cautious default applies |
+
+**Ten fixes proposed after round 4. None is a rule yet**
+
+| # | What the tests showed | Proposed fix |
+|---|---|---|
+| **68** | Cutting a **negative** EBITDA by 20% makes the stress result better (Top Win, Green Circle) | Make a loss 20% bigger, or 35% in the Severe case |
+| **69** | Money owed to directors or owners has no repayment date, so it all counts as due (Masonglory, Advance JV) | Leave it out if a signed agreement ranks it behind our loan. Until then, the signature is the condition |
+| **70** | It isn't clear if N3 leaves out one-off gains, as K6 now does | Treat N3 the same way |
+| **71** | A fund that never closes can't fail the core test | A negative yearly return since launch, after three years or more, fails it |
+| **72** | T3 assumes every other loan is repaid from cash. It rejected JM Group, a profitable trader, and limited Swire Properties, rated A2, to 2 years | **a)** For trade and gold loans, count interest only, up to the value of the stock and unpaid invoices behind them. **b)** If L16 is 1.50x or more in the Downside case and L8 is Healthy, leave out repayments to other lenders and add a refinancing plan as a condition |
+| **73** | K9's Warning doesn't count towards three Warnings, so PacWest got **Lend** weeks before its shares collapsed | Let it count |
+| **74** | Nothing asks how much is sold to companies under the same owner (GreenVector, about 80%) | Show the share. Above half is High |
+| **75** | A private company with just over 50 staff isn't asked for its owner's guarantee (Advance JV) | Ask any unlisted company run by its owner |
+| **76** | Fair price-to-book has no lowest rate. A low beta doubled the value of BOC Hong Kong | Use the DCF's 8% floor |
+| **77** | Falling sales in the latest quarter raise no finding for a start-up (Onion) | A fall against the same quarter last year is a Warning |
 
 **Finance reviewers**
 - [ ] Approve or change each **D** level, starting with those marked with an asterisk
@@ -1594,26 +1610,29 @@ Expected results under the current rules. **These cases shaped the rules, so the
 - [ ] Approve the Rules and governance family (A2.2), and the lender rule for N3 (A4.9)
 - [ ] Approve the five version 6 fixes and the details listed with them (C1), mainly L18 and the quarterly loss test in K7
 - [ ] Approve the strong borrower exception (A2.2) and Basel's default and loss rates for B1 (A7)
-- [ ] Recalculate Tencent (A13.8) with cash flow before working capital. The decision stays Hold unless the starting cash flow is below about RMB 99 billion
+- [x] Tencent (A13.8) recalculated with cash flow before working capital. Still Hold, now only because a second method is missing
 - [x] Tencent's 2021 free cash flow and 2023 diluted share count confirmed in its own results documents
 - [x] L2, L13 and L16 now include capitalised interest (fix 10)
 
 **Rule check by a person**
 - [ ] Check section A11 against the official rulebook
-- [ ] Confirm the HK$500 million line in the final Banking (Capital) Rules (A3.10) [A119]
+- [x] The HK$500 million line is confirmed in the final Banking (Capital) Rules (A3.10) [A122]
 - [ ] Recheck L3, L4, L13 and L14 when S&P finalises its draft (comments close 15 January 2027)
 - [ ] Recheck Chapters 14 and 14A when HKEX publishes its conclusions
 - [ ] Recheck section A3.7 when HKMA finalises CR-G-2 (consultation closes 11 January 2027)
 
 **Team**
 - [ ] Decide if and when goals C, B, F, G and A are added
-- [ ] **Run round 4 on new companies** under version 6. Testing stops after two rounds in a row with no rule change, and the count is still zero
-- [ ] **Test A3.11 on a real SME with full papers.** Round 3 tried three, but their full accounts couldn't be opened, so none was a full test
+- [x] Round 4 run on 29 new cases under version 6. Not a clean round
+- [ ] **Run round 5 on new companies,** after 68 to 77 are decided and earlier cases are rerun. Testing stops after two rounds in a row with no rule change, and the count is still zero. **Hans asked to be told if an instrument still fails after four rounds:** lending does, because of T3
+- [x] A3.11 tested on six real SMEs with audited accounts (test log, version 6 rerun and round 4)
+- [ ] Test the bank statement method. No company publishes its bank statements, so this needs a real applicant or an invented one
+- [ ] Open Crystal International's 2023 annual report by hand, and check the audit opinion and share pledges. If both are clean, it is the first Buy
 - [ ] Find real test cases for section A13.6
-- [ ] Decide how to treat a new company set up by a strong group. Under A3.10 it gets No lend, because it is under 1 year old
-- [ ] Decide which beta to use at a public offer. Until then, the best result is Invest with conditions (A5.4)
+- [ ] Decide how to treat a new company set up by a strong group. Under A3.10 it gets No lend, because it is under 1 year old. **Suggested:** test the parent instead, if the parent signs a full guarantee
+- [ ] Decide which beta to use at a public offer. Until then, the best result is Invest with conditions (A5.4). **Suggested:** the industry average from Damodaran's January table, adjusted for the company's own debt. Oddity's return was 20% a year at an 8% rate and 4.5% at 11%, so this choice decides the result
 - [ ] Update the PRD to match this file: the IDs (K1 to K9, S1 to S8, T1 to T4) and the decisions in A2.7
-- [ ] Set who updates the Base Rate, fees and rule limits, and how often
+- [ ] Set who updates the Base Rate, fees and rule limits, and how often. **Suggested:** Dixon or Hans, on the first of each month and before every demo
 
 ## A15. Sources
 
@@ -1861,6 +1880,12 @@ Expected results under the current rules. **These cases shaped the rules, so the
 
 **[A121]** S&P Global Ratings, CreditWatch means at least a one-in-two chance of a rating change within 90 days (extract): <https://spglobal.com/ratings/en/research/articles/210202-credit-trends-downgrade-risk-among-nonfinancial-corporates-remains-elevated-in-2021-11813217>
 
+**[A122]** Banking (Capital) (Amendment) Rules 2023, L.N. 167 of 2023, definition of "small business", pages B4565 and B4567 (read): <https://www.legco.gov.hk/yr2023/english/subleg/negative/2023ln167-e.pdf>
+
+**[A123]** HKSAR Government, commencement of Parts 3 and 5 on 1 January 2025 (extract): <https://www.info.gov.hk/gia/general/202410/10/P2024101000354.htm>
+
+**[A124]** Tencent, 2023 annual report, note 45(a), changes in working capital (read): <https://static.www.tencent.com/uploads/2024/04/08/e95c902973fc282be3b3e285c6245281.pdf>
+
 ---
 
 # C. Pre-check record and sign-off sheet
@@ -1997,7 +2022,7 @@ Expected results under the current rules. **These cases shaped the rules, so the
 
 ## C2. Finance reviewer sign-off
 
-Decide each group: approve, change or remove.
+Decide each group: approve, change or remove. **The [review pack](finance_review_pack.md) has a recommendation, the evidence and the weak points for each group.** Reviewer 2 is Dixon. Reviewer 1 still has to be confirmed.
 
 | Group | IDs | Pre-check result | Reviewer 1 decision | Reviewer 2 decision |
 |---|---|---|---|---|
@@ -2053,6 +2078,23 @@ Open each rule in the official HKEX rulebook by hand and compare it with section
 The GDS, Evergrande, bond and AIA test values were recalculated, and every formula was reread. The highest-risk rules were compared with their sources again.
 
 **Not rechecked this time:** HKMA CR-G-2 and loan classification, connected lending limits, expected credit loss, trading costs, takeover and ownership rules, SFC AI circulars, and most of the rules for funds, gold and alternatives. They rest on the earlier reading listed in section A15.
+
+**Rechecked at the source on 30 December 2026.** All of these still hold:
+
+| Topic | Source read |
+|---|---|
+| CR-G-2, paragraphs 2.3.1, 2.6.1, 2.7.1 and 2.7.4 | [A2] |
+| Loan classes: over 3 and over 6 months late | [A7] |
+| Connected lending: 15%, 5% and HK$10 million | [A5] |
+| One counterparty: 25% of Tier 1 capital | [A4] |
+| Base Rate 4.5% and how it is set | [A27] |
+| Deposit protection HK$800,000 | [A9] |
+| Bank liquidity minimums | [A73] |
+| CR-G-2 consultation closes on 11 January 2027 | [A3] |
+| High-risk AI use, and the duty to notify the SFC | [A22] [A23] |
+| Trading costs | Search extracts of IRD, SFC and Investor and Financial Education Council pages |
+
+**Still not rechecked:** expected credit loss, takeover and ownership rules, and most of the rules for funds, gold and alternatives.
 
 **Errors found and corrected**
 
@@ -2143,3 +2185,6 @@ The earlier Li Ning test used 2022 cash flow of RMB 2.083 billion, which was bef
 | 29 December 2026 | **Version 5:** A3.11, the Rules and governance family and the lender rule for N3 | Approved by Hans. Made between rounds. No earlier decision changes |
 | 29 December 2026 | A0: T added to the ID table. A13.6, A14 and C4 brought up to date | They described the position before rounds 1 and 2 |
 | 30 December 2026 | **Version 6:** the five fixes from round 3 | Approved by Dixon, made between rounds. Hans still has to confirm |
+| 30 December 2026 | A3.10: the HK$500 million line now rests on the final law, not the consultation. The line is unchanged | [A122] [A123] |
+| 30 December 2026 | A13.8, Tencent: recalculated before working capital, as version 2 requires. Value HK$266 is now HK$326. The decision is still Hold | Tencent's 2023 annual report [A124] |
+| 30 December 2026 | A13.6, A14, C2 and C4 brought up to date after round 4. Ten proposals listed, none applied | They described the position before round 4 |
