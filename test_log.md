@@ -1005,3 +1005,84 @@ Two independent checks read the log, the reference and the review pack again. **
 - **Proposal 72a** would also have let Top Win through, a trader with negative EBITDA. It now needs L16 of 1.00x or more.
 - **Proposal 69** didn't say which figure decides. It now does.
 - **BOC Hong Kong and Nanyang:** return on equity now leaves out payments to holders of the banks' additional capital.
+
+# Rule version 7: 27 changes (30 December 2026)
+
+Dixon told us that he and Hans approve the ten fixes from round 4 (68 to 77) and 17 smaller choices (78 to 94). Three AI reviewers read the draft and a fourth challenged their findings: 58 of 59 held up. Frozen as version 7 (SHA-256 `432bb8d0c2a25436...`, commit `4ef0c7b`). C1 of the reference lists every change.
+
+## Rerun of earlier cases under version 7
+
+**This rerun doesn't prove the rules,** because these cases were used to write them. Only cases that a change can reach were rerun, using the figures already in this log.
+
+| Entity | Version 6 | Version 7 | Main reason |
+|---|---|---|---|
+| **Advance JV** | No lend | **Lend with conditions** | Fix 69. T3 is 0.55x with the owner's loan and 1.24x without it. Conditions: the owner ranks behind us and isn't repaid first, and gives a guarantee |
+| **JM Group** | No lend | **Lend with conditions** | Fix 72. Its trade loans of HK$43.6m are covered by unpaid invoices of HK$64.4m. Without released provisions, L16 is 1.39x and T3 passes only with cash it holds. L17 is still below 1.00x |
+| **PacWest** | Lend | **Lend with conditions** | Fix 73. Warnings in three families: Capital, Funding and Profitability |
+| **Western Alliance** | Lend | **Lend with conditions** | Fix 73. The same three families |
+
+**Same decision, different reason**
+
+| Entity | What changed |
+|---|---|
+| **Swire Properties** | Still Lend with conditions. The 2-year limit is gone, and the condition is a refinancing plan |
+| **Chow Tai Fook** | Still Lend with conditions. It now passes T3 without its bond sale, with leases counted: 1.43x in year 1 |
+| **Masonglory** | Still Lend with conditions. The core test passes with the directors' loan, so no signed agreement is needed. L18 is still High |
+| **Top Win, Green Circle** | Still No lend. Their Downside L16 is now lower than the base case: -0.21x and -0.11x |
+| **Shui On Land** | Still No lend. Its Downside L16 of 0.82x is too low for the refinancing rule |
+| **BOC Hong Kong** | Still Hold. Value HK$46.6. The bear case gives about 3% a year. Peers still disagree |
+| **MoneyHero** | Still Don't invest. L3 and L4 are now High as well, because it has debt and negative EBITDA |
+| **Partners Group, Hamilton Lane** | Both have positive returns since launch, so the new test passes |
+| **Insurers** | N3 without one-off gains wasn't recalculated. For a lender it matters only if the return turns negative |
+
+No other logged decision was found to depend on the changes. L19 and S9 weren't looked up again for older cases.
+
+# Round 5
+
+## Fixed before looking at figures (30 December 2026, rule version 7)
+
+**How they were chosen.** None was used before. The three SMEs and Cre8 follow the round 4 rule: the next most recent first-time US listings of companies based in Hong Kong. Only the listing type, staff numbers and industry were looked at. Four companies were dropped before the list was fixed, because their websites block automated visits: Chow Sang Sang, Shangri-La Asia, First Pacific and Hongkong and Shanghai Hotels.
+
+| Goal | Entity | Test date | Invented request |
+|---|---|---|---|
+| **Corporate borrower** | Wharf REIC (1997) | 31 March 2025 | HK$1,000m, 5 years, 5%, general use |
+| **Corporate borrower** | Pacific Basin Shipping (2343) | 31 March 2025 | Same |
+| **Corporate borrower** | K. Wah International (0173) | 30 April 2025 | Same |
+| **Corporate borrower** | VSTECS Holdings (0856), a distributor | 30 April 2025 | HK$300m, 5 years, 5%, general use |
+| **Unlisted, 193 staff** | Uptrend Holdings (building works) | Final prospectus, 30 November 2026. Treated as still unlisted | HK$3m, 5 years, 6%, monthly, general use |
+| **Unlisted, 87 staff** | Cre8 Enterprise (printing) | Final prospectus, 23 July 2025. Same | Same |
+| **SME borrower** | Acco Group Holdings | Final prospectus, 17 October 2025. Same | Same |
+| **SME borrower** | ChowChow Cloud International | Final prospectus, 16 September 2025. Same | Same |
+| **SME borrower** | Hang Feng Technology Innovation | Final prospectus, 12 September 2025. Same | Same |
+| **Bank borrower** | China CITIC Bank International | 30 April 2025 | n/a |
+| **Bank borrower** | Public Bank (Hong Kong) | 30 April 2025 | n/a |
+| **Bank borrower** | Comerica (US) | 28 February 2023 | n/a |
+| **Insurer borrower** | Sun Life Financial | 31 March 2026 | n/a |
+| **Insurer borrower** | Hippo Holdings (US) | 1 March 2023 | n/a |
+| **Shares** | Lenovo (0992) | 31 July 2024 | n/a |
+| **Shares** | SITC International (1308) | 31 March 2025 | n/a |
+| **Shares, bank** | Bank of Communications (3328) | 31 March 2025 | n/a |
+| **Start-up** | Instacart (CART), US$30 offer price | 19 September 2023 | n/a |
+| **Start-up** | Allbirds, US$15 offer price | 3 November 2021 | n/a |
+| **Start-up** | Yatsen, US$10.50 offer price | 19 November 2020 | n/a |
+| **Bond** | CK Hutchison 10-year US dollar bond, sold in September 2024 | Issue date | Professional investor, held to maturity |
+| **Bond** | Melco Resorts Finance 7.625% 2032, sold in April 2024 | Issue date | Same |
+| **ETF** | Global X Hang Seng High Dividend Yield (3110) | Latest factsheet | n/a |
+| **Active fund** | JPMorgan ASEAN Fund | Latest factsheet | n/a |
+| **Cash** | Hang Seng Bank, 3 months | December 2026 | HK$1,000,000, full protection not needed |
+| **Cash** | Fusion Bank, 3 months | December 2026 | Same |
+| **Gold** | Bank of East Asia paper gold | December 2026 | HK$100,000 of a HK$2,000,000 portfolio, 5% target |
+| **Gold** | TSL gold, 1 tael | December 2026 | Same |
+| **Private fund, never closes** | Starwood Real Estate Income Trust | Latest report | Professional investor |
+| **REIT** | Sunlight REIT (0435) | 30 December 2026 | Same |
+
+**Peers, fixed now.** Lenovo: HP, Dell, Acer, Asustek, Quanta. SITC: COSCO Shipping (1919), OOIL (0316), Evergreen Marine, Wan Hai, Regional Container Lines. Bank of Communications: ICBC, China Construction Bank, Agricultural Bank, Bank of China, China Merchants Bank, all Hong Kong shares.
+
+**New this round:** separate AI testers apply the written rules on their own, so unclear wording shows up. Another checks their work.
+
+**Rules for this round**
+- A company is replaced only if its documents can't be opened at all, and before any figure is seen.
+- Problems are logged. No rule changes until the round ends.
+- HKEX sites and mirror copies aren't opened.
+
+**Limit known in advance:** the later history of Comerica, Hippo, Instacart, Allbirds, Yatsen and Lenovo is partly known, so those choices aren't fully neutral. The start-ups, Comerica and Hippo are US-listed and test the rules only.
