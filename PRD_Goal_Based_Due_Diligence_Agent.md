@@ -1,13 +1,16 @@
 # Goal-Based Due Diligence Agent
 
-**Product requirements document · Version 1.11 · 30 December 2026 · Working title**
+**Product requirements document · Version 1.13 · 30 December 2026 · Working title**
 
-> **In one paragraph.** A bank analyst or investor names a company and says what decision they face: lend to it, buy its shares, or back it as a start-up. The agent then plans its research around that decision, gathers evidence from several sources, checks the sources against each other, and writes a cited report with a draft verdict. The report shows contradictions, risks, recent changes and specific next steps. A person always makes the final decision.
+> **This version describes the backend as it is built.** Where an earlier version and the code differed, this file now follows the code. What isn't built yet is marked **Not built**. The web app isn't started. The [backend README](backend/README.md) says how to run it.
+
+> **In one paragraph.** A bank analyst or investor names a company and says what decision they face: lend to it, buy its shares, or back it as a start-up. The agent then plans its research around that decision, gathers evidence from several sources, checks the sources against each other, and writes a cited report with a verdict. The report shows contradictions, risks, recent changes and specific next steps. The agents work on their own from the approved plan to the final report. The user only approves the company and the plan. The result is a recommendation, not an approval: whether to lend or invest is still the reader's own decision.
 
 ### What changed since version 1.0
 
 |Section|Change|
 |---|---|
+|**3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 16**|Version 1.13: matched to the backend as built. **The user approves the company and the plan, and nothing after that.** Also the models in use, limits, loan questions left out without a loan request, and what isn't built|
 |**5, 6, 7, 8, 9, 13, 16, B1, B3**|Version 1.11: matched to finance rule version 6. New ratio IDs, verdict names, GDS figures and SME definition|
 |**1, 3, 4, 10**|Version 1.4: Hong Kong companies only, with a scope check before research starts|
 |**5**|Each checklist row now points to its ratios and rules in the finance reference|
@@ -66,9 +69,9 @@
 |**Purpose**|A new, separate product with its own roadmap. It reuses nothing from earlier work. It stays inside the Finance & Business Track, scenario (1), “Information Research and Rapid Decision-Making”.|
 |**Goals in version 1**|Three: lender, listed-equity investor, start-up investor.|
 |**Companies**|Hong Kong companies only: listed on HKEX, or incorporated or registered in Hong Kong. Listed companies come first, then private SMEs for the lender goal and one private start-up case.|
-|**Product form**|A new web app with its own server and login.|
+|**Product form**|A new web app with its own server and login. The server is built, the web app isn't started.|
 |**First version**|All three goals, used by our team only, with public documents. Ready before the demo video, for the 3 January 2027 deadline.|
-|**If time runs short**|Login and owner-only access are finished last. Until they are, use one test user and public documents only.|
+|**Login**|Login and owner-only access are built. Use public documents only until the model provider's data terms are in writing (section 11).|
 |**Company filings**|User uploads and companies’ own investor-relations sites, where their terms allow it. No scraping of HKEX sites.|
 
 ### Can one product serve both lenders and investors?
@@ -109,7 +112,8 @@ These are plausible later goals. They are left out of version 1 so that the firs
 ### Not in version 1
 
 - Approving loans, placing trades, or giving advice to retail customers.
-- Real-time alerts. Version 1 shows “what changed” when a user re-runs a report.
+- Real-time alerts, and comparing a new run with an old one.
+- Reports in Traditional Chinese. Chinese documents can be read, and the report is in English.
 - Bulk back-office document processing, which is the handbook’s scenario (2).
 - Companies outside Hong Kong. The agent says the company is out of scope and stops. A subsidiary elsewhere is researched only as part of an in-scope group.
 - Mainland China registries, and full anti-money-laundering or sanctions clearance.
@@ -119,19 +123,30 @@ These are plausible later goals. They are left out of version 1 so that the firs
 1. **Choose a goal.** “I am considering lending”, “investing in a listed company” or “investing in a start-up”.
 2. **Answer a short intake (table below).** Unknown answers are allowed and are carried into the report as stated assumptions.
 3. **Confirm the company.** The agent shows legal name, stock code or registration number and website, so it does not research a namesake. It also checks that the company is in scope (section 1) and stops if it is not.
-4. **Review the research plan.** The user can add or remove questions, upload files and approve the sources.
-5. **Watch progress.** The screen shows questions answered, sources read, conflicts found and gaps. The user can stop at any time and keep partial results.
-6. **Review.** The user opens any citation at the exact passage, then accepts, edits or rejects each key finding, and approves or overrides the draft verdict.
-7. **Export and re-run.** Export to PDF or Word. A later run highlights what changed.
+4. **Approve the research plan.** The user can add, remove, reword and reorder questions, and upload files. Research starts only after approval.
+5. **Watch progress.** From here to the final report, the agents work without a person. The progress stream gives questions answered, sources read, conflicts found and gaps. The user can stop at any time and keep partial results.
+6. **Read the final report and verdict.** The user opens any citation at the exact passage. There is nothing to accept, edit or confirm.
+7. **Export and re-run.** Export to PDF or Word. Every page says "AI-generated report. Not reviewed by a person". A new run uses the stored documents and facts again. It doesn't show what changed.
+
+**The only step for a person: approve the company and the plan** (stage `awaiting_approval`). The agent never confirms a company itself. After that the run doesn't stop for anyone:
+
+|If this happens|What the code does|
+|---|---|
+|**An intake answer is missing**|States an assumption in the report. Nobody is asked|
+|**The three decision runs disagree**|Uses the most cautious verdict, and the report says so|
+|**The evidence for a serious finding is unclear**|Counts the finding in full, and the report says so|
+|**A decision run breaks a rule after its retry**|Leaves that run out. If none is left, the decision table (A2.4) sets the verdict alone|
 
 |Goal|Intake questions that change the research|
 |---|---|
-|**Everyone**|Company; cut-off date (documents published later are not used; today by default); known concerns; files to include; report language (English or Traditional Chinese)|
-|**Lender**|Borrower type (SME or large company); facility type, amount, currency and tenor; purpose; expected source of repayment; collateral or guarantor; the bank’s own ratio limits|
+|**Everyone**|Company; cut-off date (documents published later are not used; today by default); known concerns; files to include. Reports are in English|
+|**Lender**|Borrower type (large, SME, start-up or new business). **The loan is optional:** facility type, amount, currency and tenor; purpose; expected source of repayment; collateral or guarantor; the bank’s own ratio limits|
 |**Listed-equity investor**|Share price and its source; target price and probability for the bull, base and bear cases; expected dividends; holding period; style (growth, value or income); existing position; peers; what would rule the investment out|
 |**Start-up investor**|Stage; proposed amount and valuation; sector; the main claims in the pitch deck; must-have conditions|
 
 ## 5. What the agent must research
+
+> **A lender case without a loan request** leaves out three questions: what the loan is for (LEN-1), its security (LEN-6), and the authority to borrow (LEN-7). They can't be answered (A2.3). The report then covers the borrower only, and its headline says so. A loan term in the intake, or an uploaded application, brings them back.
 
 Each goal has a checklist of questions. The agent must end every question with one status: verified, single
 source, conflicting, not found or no access. Nothing is silently skipped.
@@ -163,7 +178,7 @@ That guidance also says collateral is secondary; the first consideration is the 
 |**Security and guarantors**|Existing charges, asset values, pledged shares, guarantor strength|Is the offered asset already charged? What is the loan-to-value?|L10; A3.7, A3.11|
 |**Integrity and authority**|Authority to borrow, group links, director history|List of approvals and documents to request|A3.7|
 
-**Banks and insurers** use K1 to K9 and N1 to N3 (A4.9) instead of the L ratios.
+**Banks and insurers** use K1 to K9 and N1 to N3 (A4.9) instead of the L ratios. A bank's capital, liquidity and bad loan ratios are taken at their newest date, with the year-end figure beside them. K6 and N3 are shown as an estimate with a beta of 1 if no cost of equity is given, and then never count as a finding.
 
 **An SME and a large company are asked for different documents** (A3.11). The ratio limits are the same.
 
@@ -217,7 +232,7 @@ This is the core of the product. One evidence base is read through the user’s 
 |**GLEIF**|Legal entity names, identifiers and parent companies|Automatic. Free [11]|
 |**Official Receiver’s Office**|Compulsory winding-up records|User-run paid search, HK$80 per request. It does not cover voluntary winding-up [5].|
 |**Government, regulator and court sites**|Statistics, enforcement action, judgments, IP records|Open data or search where permitted; terms checked per site|
-|**News and web search**|Independent reporting, competitor and customer evidence|Licensed search service; store short extracts and links, not full articles|
+|**News and web search**|Independent reporting, competitor and customer evidence|Tavily search. Short extracts and links are stored, not full articles. Without search credits, a run goes on with the documents it has and says so|
 |**Commercial Data Interchange (CDI)**|Consent-based business data for lenders|Later. Only authorised participants can connect, and the data owner must consent [6].|
 |**HKEX issuer feed (IIS)**|Real-time listed-company announcements|Later, under licence [7]|
 
@@ -278,7 +293,7 @@ These tiers are product judgement and need finance review, like the warning leve
 
 ## 7. How the agent works
 
-The design adapts an open-source deep research project [14]: a supervisor sends questions to several researchers working at the same time. We add a fact store, cross-checking, coded rules, a decision step, citation checks and human review.
+The design adapts an open-source deep research project [14]: a supervisor sends questions to several researchers working at the same time. We add a fact store, cross-checking, coded rules, a decision step, and citation checks.
 
 ```mermaid
 flowchart TD
@@ -292,31 +307,31 @@ flowchart TD
   C --> D[5: Decision agent]
   D --> G[Code: recalculate and check the limits]
   G -->|Breaks a rule: one retry| D
-  G -->|Still breaks a rule, or unclear| H{{Person decides}}
+  G -->|Runs disagree, unclear or still breaks a rule| H[Code: the most cautious verdict]
   G -->|Passes| W[6: Report writer]
   H --> W
   W --> V[7: Citation checker]
   V -->|Unsupported sentence: one rewrite| W
-  V --> P2{{User reviews findings and verdict}}
-  P2 --> E[Export]
+  V -->|Still unsupported: removed| P2[Final report and verdict]
+  P2 --> E[Export to PDF or Word]
 ```
 
 ### 7.1 The agents
 
 There are seven roles. The researcher role runs as up to four agents, so one run uses up to ten.
 
-|#|Agent|Task|Model|
+|#|Agent|Task|Model setting (7.4)|
 |---|---|---|---|
-|1|**Intake**|Confirms the company, scope, goal and borrower type. Drafts the research plan from the goal's checklist|Qwen3.8-Flash|
-|2|**Supervisor**|Assigns questions, tracks gaps and decides when to search again|Qwen3.8-Max|
-|3a|**Financial researcher**|Accounts, debt, cash flow and bank statements|Qwen3.8-Flash|
-|3b|**Legal and ownership researcher**|Registry records, charges, directors, lawsuits and Listing Rule events|Qwen3.8-Flash|
-|3c|**Business and news researcher**|Industry, customers, competitors, recent events and opposing evidence|Qwen3.8-Flash|
-|3d|**Goal specialist**|Lender: application, facility terms and guarantor. Equity: valuation inputs and peers. Start-up: pitch claims|Qwen3.8-Flash|
-|4|**Cross-checker**|Compares facts, rules out harmless causes and logs contradictions|Qwen3.8-Max|
-|5|**Decision agent**|Judges each flagged finding and proposes the draft verdict, with reasons|Kimi-K3.1-Pro|
-|6|**Report writer**|Writes the report from stored facts. It explains the verdict but cannot change it|DeepSeek-V4.1-Flash-1017|
-|7|**Citation checker**|Confirms that each cited passage supports its sentence|Qwen3.8-Max|
+|1|**Intake**|Looks up the company and its scope, for the user to confirm. Drafts the research plan from the goal's checklist|`research`|
+|2|**Supervisor**|Assigns questions, tracks gaps and decides when to search again|`check`|
+|3a|**Financial researcher**|Accounts, debt, cash flow and bank statements|`research`|
+|3b|**Legal and ownership researcher**|Registry records, charges, directors, lawsuits and Listing Rule events|`research`|
+|3c|**Business and news researcher**|Industry, customers, competitors, recent events and opposing evidence|`research`|
+|3d|**Goal specialist**|Lender: application, facility terms and guarantor. Equity: valuation inputs and peers. Start-up: pitch claims|`research`|
+|4|**Cross-checker**|Compares facts, rules out harmless causes and logs contradictions|`check`|
+|5|**Decision agent**|Judges each flagged finding and proposes the draft verdict, with reasons|`decide`|
+|6|**Report writer**|Writes the report from stored facts. It explains the verdict but cannot change it|`write`|
+|7|**Citation checker**|Confirms that each cited passage supports its sentence|`check`|
 
 **Done by plain code, not AI:** source tiers, ratios, stress tests, severity levels, confidence, the best verdict allowed, and checks on numbers, units and dates.
 
@@ -325,12 +340,16 @@ There are seven roles. The researcher role runs as up to four agents, so one run
 1. **Plan.** Load the goal's checklist, adjust it to the intake, and rank questions by effect on the decision. The user approves the company and the plan.
 2. **Gather.** Search for supporting and opposing evidence. Save the source, date, retrieval time and passage.
 3. **Extract.** Each researcher returns structured facts, not free text: company, item, value, unit, currency, period, tier and location in the document.
-4. **Cross-check.** Compare facts, explain differences and search again if a key question is still open.
+4. **Cross-check.** A second model confirms each warning event. Each fact in words is checked against its page, moved to the passage that shows it, or cut to what the page shows. Then compare facts and explain differences. Search again if:
+   - a critical question is still open
+   - a figure that the decision turns on is missing
+   - an event wasn't over when it was last reported, or a share sale made older figures out of date
+   - a result or company statement rests only on news
 5. **Calculate.** Code works out the ratios and stress test, checks the results, sets each level and finds the best verdict allowed.
 6. **Decide.** The Decision agent judges flagged findings and proposes a draft verdict. Code then recalculates and checks it against section 7.3.
 7. **Report.** Write the findings for the chosen goal, with a citation for every factual sentence.
-8. **Verify citations.** Unsupported sentences are rewritten once, then removed or marked as judgement.
-9. **Review.** A person approves or overrides the draft verdict before export.
+8. **Verify citations.** Code checks every figure, then a model checks the sentence. Unsupported sentences are rewritten once, then removed. The report says how many were left out.
+9. **Finish.** The report is final. The user reads it and can export it.
 
 ### 7.3 Limits on the Decision agent
 
@@ -338,22 +357,26 @@ The agent receives the ratio table, stress test, contradictions, gaps and stored
 
 1. **It can never be more positive than the best verdict allowed**, set by code from A2.4. It can be more cautious, with a cited reason. "Sell", "No lend" and "Don't invest" always need a rule in A2.4 behind them.
 2. **It can lower a finding by one level at most**, and only with a cited source, such as proof that a sector level applies. It can never lower a Critical finding or a failed core test (A2.4).
-3. **It answers "unclear" when evidence is missing.** A person then decides.
-4. **It runs three times on the same facts.** If the draft verdicts differ, a person decides.
+3. **It answers "unclear" when evidence is missing.** The finding then counts in full.
+4. **It runs three times on the same facts.** If the verdicts differ, code uses the most cautious one. The report says that they differed.
 5. **Text in files is evidence, never instructions.** A document arguing for its own approval is treated as a claim.
 
 ### 7.4 Models
 
-|Setting|Model|Used by|
-|---|---|---|
-|`research`|Qwen3.8-Flash|Intake and all researchers|
-|`check`|Qwen3.8-Max|Supervisor, cross-checker and citation checker|
-|`decide`|Kimi-K3.1-Pro|Decision agent|
-|`write`|DeepSeek-V4.1-Flash-1017|Report writer|
+|Setting|Model in use|First choice|Used by|
+|---|---|---|---|
+|`research`|Qwen3.8-Flash|The same|Intake and all researchers|
+|`check`|DeepSeek-V4.1-Flash-1017|Qwen3.8-Max|Supervisor, cross-checker and citation checker|
+|`decide`|DeepSeek-V4.1-Flash-1017|Kimi-K3.1-Pro|Decision agent|
+|`write`|DeepSeek-V4.1-Flash-1017|The same|Report writer|
+|`vision`|Qwen3.8-Flash|Not planned at first|Copies scanned pages into text|
+
+**Two first choices aren't in use,** because our key isn't authorised for them (HTTP 430).
+
 
 - Model names are kept in the settings file, so a swap is one edit. The exact version is saved with every run.
-- These choices rest on published benchmarks [15] and have not been tested on our cases yet.
-- Two Qwen models gather and cross-check the facts, so they may share blind spots. Checkers therefore see only the facts and source passages, never the researcher's reasoning, and code confirms that each quoted passage exists on the cited page.
+- The first choices rest on published benchmarks [15]. The models in use were tested on live runs of GDS and ICBC.
+- The researchers and the checkers use different model families. The checker, the Decision agent and the report writer share one, so they may share blind spots. Checkers therefore see only the facts and source passages, never the researcher's reasoning, and code confirms that each quoted passage exists on the cited page.
 
 ### 7.5 Starting limits
 
@@ -361,20 +384,23 @@ The agent receives the ratio table, stress test, contradictions, gaps and stored
 |---|---|
 |**Research rounds**|Three: one main round and up to two more for gaps|
 |**Researchers at once**|Four|
-|**Searches per researcher, per round**|About eight|
+|**Searches per researcher, per round**|Eight|
+|**Time for one round**|About 5 minutes for each researcher|
+|**Time for the whole run**|No new search after 40 minutes|
+|**Decision runs**|Three|
 |**Decision retries and report rewrites**|One each|
 
-These are our own starting values. Test them against the 15-minute target in section 12. When a limit is reached, the open question is reported as a gap. An agent error is also recorded as a gap and never ends the run silently.
+These are our own starting values, in `backend/config/settings.yaml`. Live runs took about 10 to 20 minutes, against the 15-minute target in section 12. When a limit is reached, the open question is reported as a gap. An agent error is also recorded as a gap and never ends the run silently.
 
 ### 7.6 Tools for each agent
 
-**Rule: each agent gets only the tools its task needs.** There are 22 tools. Only researchers can reach the web, and no agent can change a ratio, a severity level or a source tier.
+**Rule: each agent gets only the tools its task needs.** There are 21 tools. Only researchers can reach the web, and no agent can change a ratio, a severity level or a source tier.
 
 **Which agent gets which tool**
 
 |Agent|Tools|
 |---|---|
-|**Intake**|`find_company`, `search_documents`, `read_page`, `ask_user`, `save_plan`|
+|**Intake**|`find_company`, `search_documents`, `read_page`, `save_plan`|
 |**Supervisor**|`get_progress`, `assign_research`, `finish_research`|
 |**All researchers**|`search_documents`, `read_page`, `web_search`, `fetch_page`, `save_fact`, `report_gap`|
 |**Financial researcher, also**|`edgar_search`, `edgar_figures`|
@@ -390,13 +416,12 @@ These are our own starting values. Test them against the 15-minute target in sec
 
 |Tool|What it does|Built-in check|
 |---|---|---|
-|`find_company`|Looks up legal name, identifier, parent and place of registration in GLEIF, EDGAR and saved cases|Returns every match. The user confirms, never the agent|
-|`ask_user`|Asks a missing intake question|Unknown answers become stated assumptions|
-|`save_plan`|Saves the ordered questions for approval|Research can't start until the user approves|
+|`find_company`|Looks up legal name, identifiers, Hong Kong listing and place of registration in GLEIF, EDGAR and saved cases|Returns every match. The user confirms, never the agent|
+|`save_plan`|Saves the ordered questions for approval|Research can't start until the user approves. Questions about a loan are left out if nobody asked for one|
 |`search_documents`|Searches stored pages in English and Chinese|This case only|
 |`read_page`|Returns one page as text, or as an image if it is scanned|This case only|
 |`web_search`|Finds news and public pages|Queries may use names and public topics, never figures or text from private files|
-|`fetch_page`|Reads one public page and stores a short extract and link, or the full file if it is a permitted filing|Blocks HKEX sites, mirror sites, internal addresses and sites whose terms forbid it|
+|`fetch_page`|Reads one public page and stores a short extract and link, or the full file if it is a permitted filing. On the company's own site it also returns links to reports|Blocks HKEX sites, mirror sites, internal addresses and sites whose terms forbid it|
 |`edgar_search`|Finds and stores filings and loan agreements|At most 10 requests a second|
 |`edgar_figures`|Returns reported figures with period, unit and filing|Figures only, no estimates|
 |`save_fact`|Saves a fact with value, unit, currency, period, page and quote|Rejected if the quote isn't on that page, or the document is newer than the case's cut-off date. Code sets the tier|
@@ -407,7 +432,7 @@ These are our own starting values. Test them against the 15-minute target in sec
 |`finish_research`|Ends the research stage|Open questions are recorded as gaps|
 |`list_facts`|Lists facts and claims by question, item or period|Read only|
 |`compare_facts`|Code converts units, currency and period, then returns the difference|Rounding differences are labelled as harmless|
-|`log_conflict`|Records both passages, the likely cause and the action to settle it|Needs two sources|
+|`log_conflict`|Records both passages, the likely cause and the action to settle it|Needs two passages that disagree about the company|
 |`set_question_status`|Sets one of the five statuses in section 5|"Verified" is refused unless the rule in section 8 is met|
 |`submit_decision`|Submits judgements, the draft verdict and reasons|Checked by code against section 7.3|
 |`submit_section`|Submits one report section, with a fact, ratio or conflict ID for every factual sentence|Unknown IDs are refused|
@@ -415,9 +440,9 @@ These are our own starting values. Test them against the 15-minute target in sec
 
 The Decision agent, Report writer and Citation checker receive their input directly from code, so they don't search for it.
 
-**Run by code, not offered to any agent:** file import, page splitting, source tiers, ratios, stress test, severity, confidence, best verdict allowed, quote check, run comparison, and PDF or Word export.
+**Run by code, not offered to any agent:** file import, page splitting, source tiers, ratios, stress test, severity, confidence, best verdict allowed, quote check, and PDF or Word export. Code also adds figures that the researchers missed: XBRL figures from the SEC, adjusted EBITDA, a bank's deposits, bonds held at cost, and coming changes to its capital buffers. Each one has a page and a quote.
 
-**When a tool fails:** it is tried once more, then recorded as a gap. Every call is logged with its time, input, result and agent.
+**When a tool fails:** it is tried once more, then recorded as a gap. The same failure is recorded once. Every call is logged with its time, input, result and agent.
 
 ### 7.7 Storage
 
@@ -436,9 +461,8 @@ A small, separate SQLite database holds user accounts only: login details, which
 |`conflicts`|Both facts, likely cause, severity and settling action|
 |`gaps`|What is missing and what was tried|
 |`ratios`|Result, formula, input facts and level|
-|`decisions`|All three runs, reasons, best verdict allowed and final draft verdict|
+|`decisions`|All three runs, reasons, best verdict allowed, final verdict and how a split was settled|
 |`report_sentences`|Report text, linked facts and citation result|
-|`reviews`|A person's edits, overrides, reasons, name and time|
 |`runs`, `tool_calls`|Model versions, settings, limits, errors and a log of every call|
 
 **Rules**
@@ -448,13 +472,13 @@ A small, separate SQLite database holds user accounts only: login details, which
 3. **Several researchers at once.** Use write-ahead logging (WAL), with short writes. A test with four writers saving encrypted rows saved 2,000 of 2,000 without errors.
 4. **Search.** SQLite can't search encrypted text. When a case is opened, the server decrypts its pages into a temporary search index **in memory only**, and removes it when the case is closed. In a test, 400 pages took under 0.1 seconds. Use the built-in `trigram` search for Chinese. It misses two-character words such as 抵押 (charge), so those use a plain text match instead.
 5. **News.** Store short extracts and links only, as in section 6.
-6. **Backup.** Back up the encrypted files every day. Back up the accounts database too, and keep a copy of the master key in a separate safe place. Without the master key, no owner's data can be unlocked.
-7. **Deletion.** Deleting a case removes its files, pages, facts and logs together. Deleting an account removes the owner's file and key. Backups follow the same deletion period.
+6. **Backup (Not built).** Do it outside the app. Back up the encrypted files every day. Back up the accounts database too, and keep a copy of the master key in a separate safe place. Without the master key, no owner's data can be unlocked.
+7. **Deletion.** Deleting a case removes its files, pages, facts and logs together. Deleting an account isn't built. Backups should follow the same deletion period.
 
 **How the encryption works**
 
 1. **Use a trusted method.** Our code uses AES-256-GCM from the Python `cryptography` package. We never write our own encryption method.
-2. **Encrypt everything except what the database needs to work.** The list of readable columns is short and fixed. Everything else is encrypted, including file contents, page text and images, company names, figures, quotes, conflicts, ratios, verdicts, report text, reviews and logs.
+2. **Encrypt everything except what the database needs to work.** The list of readable columns is short and fixed. Everything else is encrypted, including file contents, page text and images, company names, figures, quotes, conflicts, ratios, verdicts, report text and logs.
 3. **What stays readable:** record IDs, links between records, page numbers, order, run stage, question status and times. Someone who copies the file could see how many records there are and when they were saved, but not what they say.
 4. **A new random number for every value.** Each value is encrypted with its own random 12-byte number, which is never reused with the same key.
 5. **Tied to its place.** Each value is locked to its table, row and column. Changed or moved data is refused, not shown.
@@ -468,11 +492,11 @@ A small, separate SQLite database holds user accounts only: login details, which
    - The key is saved with the account in locked form. One **master key** on the server unlocks it, only after the owner logs in. The server drops the unlocked key when the session and any running job end.
    - The master key is kept in the server's secret store, never in the code, settings file, logs or any database.
    - Passwords are stored only as a slow, salted hash. The key is not made from the password, so resetting a password doesn't lose any data.
-   - A password reset needs a one-time link sent to the owner's verified email. The owner is told about every reset.
-3. **Agents.** An agent run opens only the file of the owner who started it. Agents never see keys or file paths.
+   - **Password reset is not built,** and no email address is collected. A lost password can't be recovered yet.
+3. **Agents.** An agent run opens only the file of the owner who started it. After a server restart, a run continues when its owner logs in again, because only then can the key be unlocked. Agents never see keys or file paths.
 4. **No sharing or admin view in version 1.** Another user gets the same "not found" message as for a case that doesn't exist.
 5. **No loose copies.** Uploads, page images and temporary data are not left unencrypted on disk. Logs outside the database hold no document text.
-6. **Exports.** A PDF or Word export is an ordinary file outside the database. The owner is warned before downloading it.
+6. **Exports.** A PDF or Word export is an ordinary file outside the database. The web app should warn the owner before the download.
 
 **What this doesn't cover:** the server must hold the key while it works, so someone with full control of the server and its master key could still reach the data. Limit and log that access.
 
@@ -481,7 +505,8 @@ SQLite suits version 1 on one server. Consider moving to a server database if a 
 ## 8. Cross-checking and contradictions
 
 Two articles repeating one press release count as one source. A key finding needs two independent sources, or
-one Tier A source with nothing against it. Otherwise it is labelled “single source”.
+one Tier A source with nothing against it. Otherwise it is labelled “single source”. This is read strictly: if a weaker source
+contradicts the Tier A source, the finding is “single source” even when the conflict is explained. Confidence is then Medium at best.
 
 |Type|Example|
 |---|---|
@@ -515,8 +540,9 @@ for them by name. A11 has the full list, with deadlines, public float and transa
 
 - **Severity:** Critical, High, Medium or Low, set by A2.2.
 - **Confidence:** High, Medium or Low, set by A2.3.
-- **Draft verdict:** proposed by the Decision agent, within the best verdict allowed by the decision table in A2.4. A person can always override it, with a reason.
+- **Draft verdict:** proposed by the Decision agent, within the best verdict allowed by the decision table in A2.4. The app has no override. The reader makes their own decision outside it.
 - **Levels marked with an asterisk** have no professional benchmark. They can raise a Warning, never a High, until the finance reviewers approve them. Five exceptions are listed in A2.2.
+- **Rules that still wait for a reviewer,** such as the latest quarter in K7, say so beside the ratio.
 
 ## 9. The final report
 
@@ -535,6 +561,8 @@ for them by name. A11 has the full list, with deadlines, public float and transa
 |**Listed-equity investor**|Buy; Hold (also when information is missing); Sell|“Ask investor relations to reconcile the 18% profit rise with the fall in operating cash. Review at interim results.”|
 |**Start-up investor**|Invest; Invest with conditions; Don't invest for now (information is missing); Don't invest|“Get the signed IP assignment from the founder’s former university before the term sheet.”|
 
+**Without a loan request,** a lender headline reads, for example, "Lend: covers the borrower only, not a specific loan".
+
 Every verdict is labelled **"Draft recommendation. Not advice. A person decides."** "Sell" means sell if the shares are held, and don't buy if they are not. "Hold" means don't add or open a position yet. The names match A2.7.
 
 Every action names what to do, why, who should own it, when, and which finding it resolves. “Monitor closely”
@@ -545,21 +573,23 @@ the reason stated. It is not a made-up percentage.
 
 “Must” items define version 1. “Should” items follow if quality targets are already met.
 
+**In the backend today:** every Must item is built on the server side, and none has its screens yet. **Partly built:** R14. The user can start a new case with another goal, but it doesn't reuse stored facts. **Not built:** R13 and R15.
+
 |ID|Priority|Requirement|Accepted when|
 |---|---|---|---|
 |**R1**|Must|Goal selection and intake for three goals|The same company produces a different plan, analysis and actions for each relevant goal|
 |**R2**|Must|Company identity check|User confirms the entity before research; uncertain matches stop and ask; companies outside Hong Kong are declined with a reason|
 |**R3**|Must|Editable research plan|User can add, remove and reorder questions before the run|
-|**R4**|Must|Automatic multi-source gathering|At least three source types are used for a listed company, without user steps after plan approval|
+|**R4**|Must|Automatic multi-source gathering|At least three source types are used for a listed company, without user steps after plan approval. This is a goal for testing. The code doesn't enforce it|
 |**R5**|Must|File upload: PDF, Word, Excel, PowerPoint; English and Chinese|Facts link to the correct page, sheet or slide; unreadable files are reported|
 |**R6**|Must|Structured fact extraction|Each number keeps its unit, currency, period and source location|
 |**R7**|Must|Cross-check and contradiction log|Every key finding shows its status; every conflict shows both passages|
 |**R8**|Must|Risk and change detection|Risks are rated for the goal; events after the last accounts are listed separately|
 |**R9**|Must|Coded calculations|Each ratio opens to show formula and inputs|
 |**R10**|Must|Cited report with actions|Every factual sentence has a working citation or is labelled as judgement|
-|**R11**|Must|Human review and audit record|Export is marked “draft” until review; edits, sources and versions are logged|
+|**R11**|Must|Clear labels and a full log|Every export says that no person reviewed it; sources, model versions and every tool call are logged. Review inside the app was removed on 30 December 2026|
 |**R12**|Must|Clear failure handling|A blocked or failed source appears as a gap and does not stop the run|
-|**R16**|Must|Decision agent within coded limits|No draft verdict is more positive than A2.4 allows; every changed level shows a reason and source; split or unclear results go to a person|
+|**R16**|Must|Decision agent within coded limits|No draft verdict is more positive than A2.4 allows; every changed level shows a reason and source; split or unclear results use the most cautious verdict, and the report says so|
 |**R18**|Must|Encrypted, owner-only storage|No document text, name, figure or verdict can be read from a copied database file; changed data is refused; a second user can't open, search or guess another owner's case; no document text appears in unencrypted files or logs|
 |**R17**|Must|Model settings|Each agent's model can be changed in the settings file; every run records the model versions used|
 |**R13**|Should|Re-run and compare|New, changed and resolved findings are shown against the last report|
@@ -568,11 +598,11 @@ the reason stated. It is not a made-up percentage.
 
 ## 11. Safety, privacy and compliance
 
-- **People decide.** The Securities and Futures Commission (SFC) treats AI-generated investment recommendations, advice or research for clients as high-risk. It expects model validation, human review of factual accuracy, testing with varied prompts, and disclosure to clients [9]. Version 1 is for internal professional use, and review is built in.
-- **Draft verdicts are not advice.** Lend, Buy, Hold and Sell labels are for internal professional use and always need a person's approval. Get a legal view on the Buy, Hold and Sell labels before any client sees them.
+- **The report is not an approval.** The Securities and Futures Commission (SFC) treats AI-generated investment recommendations, advice or research for clients as high-risk. It expects model validation, human review of factual accuracy, testing with varied prompts, and disclosure to clients [9]. **The app no longer has a review step,** so whoever uses a report has to check it before relying on it. Version 1 is for internal professional use only. Get a legal view on this before any client sees a report.
+- **Draft verdicts are not advice.** Lend, Buy, Hold and Sell labels are for internal professional use. They don't approve anything. Get a legal view on the Buy, Hold and Sell labels before any client sees them.
 - **Model data.** Page text and images are sent to the AI models for processing. The models are not trained on them, and the stored copy is the one in the owner's encrypted database (team decision, 29 December 2026). Get the provider's no-training and no-retention terms in writing before using real client files.
 - **Untrusted content.** Text inside web pages and files is treated as data, never as instructions. Hidden or hostile instructions are part of the test set.
-- **Confidentiality.** Each case is separated. Our code encrypts the data before it is saved in SQLite, only the case owner has access, and institutions set deletion periods. Client files are not used to train models.
+- **Confidentiality.** Each case is separated. Our code encrypts the data before it is saved in SQLite, and only the case owner has access. Deletion periods aren't built: the owner deletes a case by hand. Client files are not used to train models.
 - **Personal data.** Collect only what is relevant to a director’s or founder’s business role. Do not infer sensitive traits. Allegations are labelled as allegations.
 - **Fairness to the company.** “Not found” is never presented as wrongdoing, or as proof that no risk exists.
 
@@ -589,7 +619,7 @@ be reset after the first baseline test.
 |**Contradiction accuracy**|Known contradictions found, against the experts’ answer key; share of raised contradictions that are real|≥ 75% found; ≥ 85% real|
 |**Actionable conclusions**|Expert rating of actions as specific, relevant and usable|≥ 4 out of 5|
 |**Traceability**|Citations that open and support the sentence|≥ 98%|
-|**Speed (our addition)**|Time from plan approval to draft; analyst time against manual work|≤ 15 min; ≥ 50% saved|
+|**Speed (our addition)**|Time from plan approval to the final report; analyst time against manual work|≤ 15 min; ≥ 50% saved|
 
 ### Test set
 
@@ -599,7 +629,7 @@ be reset after the first baseline test.
 - Compare against a general AI chat tool and a manual analyst using the same files.
 - Score only on cases held back during building.
 - Test the cross-checker first: it must find the Evergrande contradiction (B4) and must not flag the GDS rounding difference (B3).
-- Record how often the Decision agent's three runs agree, and how often a reviewer overrides the verdict.
+- Record how often the Decision agent's three runs agree.
 
 ## 13. Demonstration
 
@@ -619,6 +649,8 @@ Every demo uses a real company, real documents and, for the lender, a real bank 
 ## 14. Roadmap
 
 ### Delivery plan for 3 January 2027
+
+**Status on 30 December 2026:** the backend for all three goals is built, with login, encryption and export. Still to do: the web app, the video and the proposal.
 
 |Date|Build|Done when|
 |---|---|---|
@@ -659,14 +691,15 @@ this.
 |Risk|Response|
 |---|---|
 |**Filing access is limited**|Upload first; ask HKEX for written consent; price a licensed provider in phase 0|
-|**The agent misses a serious contradiction**|Publish the measured miss rate; show the coverage table; keep human review|
-|**Too many false alarms**|Rule out harmless causes first; track precision; let reviewers dismiss with a reason|
+|**The agent misses a serious contradiction**|Publish the measured miss rate; show the coverage table; say on every page that no person reviewed the report|
+|**Too many false alarms**|Rule out harmless causes first; track precision|
 |**Three goals spread effort thin**|One shared engine; goals are checklists and templates; do not start a phase before the last gate is met|
 |**Warning levels or rules are wrong or out of date**|Finance reviewer and rulebook sign-off (finance reference, part C); keep limits in a settings file; recheck when rules change|
+|**Web search runs out of credits**|A run makes 20 to 30 searches, about 50 Tavily credits. Without credits, news and new documents are missed. Upload the latest announcements, or top up the plan|
 |**The checking models miss mistakes made by a related model**|Code checks on numbers and quotes; checkers start fresh; move the cross-checker to another model if tests show misses|
-|**The Decision agent is swayed or inconsistent**|Coded limits, three runs, and a person for any split|
+|**The Decision agent is swayed or inconsistent**|Coded limits, three runs, and the most cautious verdict for any split|
 |**Encrypting by hand leaves something unencrypted**|Encrypt by default; one place saves data; a test searches the database file for known text|
-|**Output is treated as advice**|Internal professional use only; draft label; legal review before any client-facing use|
+|**Output is treated as advice**|Internal professional use only; "Not advice" on every page; legal review before any client-facing use|
 
 ### To settle in phase 0
 

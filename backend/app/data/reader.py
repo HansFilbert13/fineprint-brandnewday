@@ -104,7 +104,7 @@ def _pdf(content: bytes, transcribe: Transcriber | None) -> list[ReadPage]:
             if len(pdf.pages) > limits["max_pages_per_document"]:
                 raise Unreadable(f"This PDF has more than {limits['max_pages_per_document']} pages")
             for index, page in enumerate(pdf.pages):
-                text = (page.extract_text() or "").strip()
+                text = _page_text(page)
                 if len(re.sub(r"\s", "", text)) < 20 and page.images:
                     scans.append(index)
                 pages.append(ReadPage(text))
@@ -124,6 +124,47 @@ def _pdf(content: bytes, transcribe: Transcriber | None) -> list[ReadPage]:
         for index in scans[limits["scanned_pages_per_document"]:]:
             pages[index].scanned = True
     return pages
+
+
+def _page_text(page: Any) -> str:
+    """The page's text, one column after the other if it is printed in two columns of prose.
+
+    Read straight across, the lines of two columns are mixed, and no sentence can be quoted. ICBC's statement about its penalties
+    was lost that way. A table keeps its rows: it has figures on the right, and lines that cross the middle.
+    """
+    whole = (page.extract_text() or "").strip()
+    if len(whole) < 1200:
+        return whole
+    words = page.extract_words()
+    middle = _gutter(words, float(page.width))
+    if middle is None:
+        return whole
+    sides = [(page.crop((left, 0, right, page.height)).extract_text() or "").strip() for left, right in ((0, middle), (middle, page.width))]
+    return "\n".join(sides) if all(sides) else whole
+
+
+def _gutter(words: list[dict[str, Any]], width: float) -> float | None:
+    """The middle of an empty strip between two columns of prose, or None."""
+    lines: dict[int, list[dict[str, Any]]] = {}
+    for word in words:
+        lines.setdefault(round(word["top"] / 3), []).append(word)
+    best = None
+    for step in range(42, 59):
+        x = width * step / 100
+        crossing = sum(any(word["x0"] < x + 3 and word["x1"] > x - 3 for word in line) for line in lines.values())
+        if best is None or crossing < best[0]:
+            best = (crossing, x)
+    crossing, x = best
+    if crossing > max(1, len(lines) * 0.04):
+        return None
+    left, right = [word for word in words if word["x1"] <= x], [word for word in words if word["x0"] >= x]
+
+    def is_prose(side: list[dict[str, Any]]) -> bool:
+        text = [word["text"] for word in side]
+        figures = sum(bool(re.search(r"\d", word)) for word in text)
+        starts = {round(word["top"] / 3) for word in side}
+        return len(text) >= 60 and figures / len(text) < 0.15 and len(text) / max(1, len(starts)) >= 3.5
+    return x if is_prose(left) and is_prose(right) else None
 
 
 def _pictures(content: bytes, indexes: list[int]) -> Iterator[tuple[int, bytes]]:

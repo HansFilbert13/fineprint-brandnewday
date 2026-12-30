@@ -15,7 +15,7 @@ from .deciding import run_calculation, run_decision
 from .intake import OUT_OF_SCOPE, run_intake
 from .models import ModelFailed
 from .research import run_research
-from .writing import WritingFailed, run_verification, run_writing
+from .writing import WritingFailed, leave_out_unsupported, run_verification, run_writing
 
 log = logging.getLogger("finerint")
 WORKING = ("intake", "researching", "cross_checking", "calculating", "deciding", "writing", "verifying")
@@ -48,8 +48,7 @@ def build_graph(ctx: Context):
 
     def intake(state: RunState) -> dict:
         stage = run_intake(ctx)
-        # Still "intake" means the run waits for the user's answer.
-        return {"stage": "waiting"} if stage == "intake" else move(stage, OUT_OF_SCOPE if stage == "out_of_scope" else None)
+        return move(stage, OUT_OF_SCOPE if stage == "out_of_scope" else None)
 
     def researching(state: RunState) -> dict:
         if run_research(ctx):
@@ -70,7 +69,7 @@ def build_graph(ctx: Context):
 
     def deciding(state: RunState) -> dict:
         stage = run_decision(ctx, _inputs(ctx))
-        return move(stage, ctx.inbox.get("needs_person"))
+        return move(stage)
 
     def writing(state: RunState) -> dict:
         rewrites = _saved(ctx).get("rewrites", 0)
@@ -81,8 +80,9 @@ def build_graph(ctx: Context):
         weak, rewrites = run_verification(ctx), _saved(ctx).get("rewrites", 0)
         if weak and rewrites < config()["limits"]["report_rewrites"]:
             return move("writing", rewrites=rewrites + 1)
-        # Whatever is still unsupported stays visibly marked for the reviewer.
-        return move("awaiting_review", unsupported=len(weak))
+        removed = leave_out_unsupported(ctx)
+        ctx.store.set_report_state(ctx.case_id, ctx.store.report(ctx.case_id).id, "finished")
+        return move("finished", unsupported=removed)
 
     steps = {"intake": intake, "researching": researching, "cross_checking": cross_checking, "calculating": calculating, "deciding": deciding, "writing": writing, "verifying": verifying}
     graph = StateGraph(RunState)
@@ -115,11 +115,11 @@ def run_case(ctx: Context) -> None:
             ctx.run_id = ctx.store.start_run(ctx.case_id, dict(config()["models"]), {"rule_version": config()["rule_version"], "limits": limits, "as_of_date": str(case.as_of_date)}, {})
         else:
             ctx.run_id, ctx.round = run["id"], run["state"].get("round", 1)
-        final = build_graph(ctx).invoke({"stage": case.stage, "rewrites": 0}, {"recursion_limit": 60})
+        build_graph(ctx).invoke({"stage": case.stage, "rewrites": 0}, {"recursion_limit": 60})
         stage = ctx.case.stage
-        if stage in ("out_of_scope", "awaiting_review"):
+        if stage in ("out_of_scope", "finished"):
             ctx.store.save_run(ctx.run_id, ended=True)
-        ctx.say("system", {"awaiting_approval": "The plan is ready for you to approve", "needs_person": "Waiting for your decision", "awaiting_review": "The draft report is ready for your review", "out_of_scope": OUT_OF_SCOPE}.get(stage, "Waiting for your answer" if final["stage"] == "waiting" else stage))
+        ctx.say("system", {"awaiting_approval": "The plan is ready for you to approve", "finished": "The report is ready", "out_of_scope": OUT_OF_SCOPE}.get(stage, stage))
     except Stopped:
         _end(ctx, "stopped", "You stopped this run. Everything found so far is kept.")
     except (WritingFailed, ModelFailed) as error:

@@ -8,6 +8,8 @@ Call `mark_citation` once, with a short reason:
 - `partly_supported`: part of the sentence isn't in the passages.
 - `unsupported`: the passages don't say this, or say something different.
 
+If the sentence draws a conclusion that the passages don't state, such as "so the State controls it", it is `partly_supported`.
+
 Check the figure, unit, currency, period and company. Check the direction too: a rise isn't a fall. Use `read_page` if you need the full page. Don't use anything else you know.
 
 ## Rules you must always follow

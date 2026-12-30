@@ -11,9 +11,10 @@ from pydantic import Field, field_validator
 from ..data.quotes import in_percentage_row, is_percentage, number_in_quote
 from ..data.store import new_id
 from ..rules.compare import compare, compare_words
+from ..rules.engine import about_a_loan
 from ..rules.figures import NET_INVESTING, company_words, fact_amount
 from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
-from ..settings import config, event_rules, figure_names
+from ..settings import checklist, config, event_rules, figure_names
 from .base import Arguments, ToolProblem, tool
 from .services import has_id_number
 
@@ -62,6 +63,22 @@ def tax_sign(value: str, quote: str) -> str:
 
 # Endings that researchers add to a figure of another period. The period has its own fields
 _EARLIER = re.compile(r"_((prior|previous|last)(_(year|period))?|(fy_?)?20\d\d|(h[12]|q[1-4])_?20\d\d|latest(_quarter)?)$")
+_LCR_TABLE = re.compile(r"liquidity coverage|high.quality liquid assets|流動性覆蓋率|流动性覆盖率|優質流動性資產|优质流动性资产", re.I)
+_LCR_ROW = re.compile(r"wholesale|批發融資|批发融资", re.I)
+_SHAREHOLDERS_PART = re.compile(r"attributable to|归属于|歸屬於", re.I)
+
+
+def _is_shareholders_part(value: str, quote: str) -> bool:
+    """True if the words just before the number say that it is only the shareholders' part of the profit."""
+    plain = re.sub(r"(?<=\d),(?=\d{3})", "", quote)
+    at = plain.find(value.lstrip("-"))
+    before = plain[:at] if at >= 0 else ""
+    named = [match.start() for match in _SHAREHOLDERS_PART.finditer(before)]
+    total = [match.start() for match in re.finditer(r"net profit|profit for the (year|period)|淨利潤|净利润", before, re.I)]
+    # "Net profit attributable to" names the part; "Attributable to: … Net profit" names the total.
+    return bool(named) and (not total or named[-1] > total[-1] or bool(re.match(r"(的)?(淨利潤|净利润)", before[total[-1]:]) and before[max(0, total[-1] - 24): total[-1]].count("股東") + before[max(0, total[-1] - 24): total[-1]].count("股东")))
+
+
 _UNFINISHED = re.compile(r"\bplaceholder\b|\bneed(s)? (the )?correct page\b|\bto be (found|confirmed|completed)\b|\bTBD\b|\bTBC\b", re.I)
 
 
@@ -77,7 +94,7 @@ class SaveFact(Arguments):
     question_id: str
     item: str = Field(description="A figure name from your list, or a short plain_name for other facts", pattern=r"^[a-z0-9_]{2,80}$")
     value: str | None = Field(default=None, description="The number exactly as printed, such as 11,432.3 or (55.8). Leave out for words")
-    text_value: str | None = Field(default=None, max_length=1500, description="For a fact in words")
+    text_value: str | None = Field(default=None, max_length=700, description="For a fact in words: one point, in one or two sentences, that the quote shows. Save a second point as a second fact")
     unit: Literal["currency", "ratio", "percent", "shares", "count", "per_share", "months"] | None = None
     currency: str | None = Field(default=None, description="RMB, HKD, USD…")
     scale: Scale = Field(default="one", description="How the page counts: one, thousand, million or billion")
@@ -106,6 +123,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         raise ToolProblem("Give period_end, the loan's final repayment date. If the loan has been repaid or its end date isn't known, don't save its covenant as a figure")
     if args.event_rule and (words := event_rules()[args.event_rule].get("words")) and not re.search(words, args.quote, re.I):
         raise ToolProblem(f"The quote doesn't say that this happened: {event_rules()[args.event_rule]['text']}. Quote the words that do. If the page doesn't have them, save the fact without event_rule")
+    if re.search(r"wholesale", args.item) and _LCR_TABLE.search(ctx.store.page(ctx.case_id, args.page_id).text) and _LCR_ROW.search(args.quote):
+        raise ToolProblem("This is a line of the liquidity coverage table. It includes business customers' deposits, so it isn't the bank's wholesale borrowing. Use the balance sheet lines instead: deposits from other banks, repurchase agreements and debt securities issued")
     if args.item == "unrealised_bond_losses" and re.search(r"FVT?OCI|other comprehensive income|其他综合收益|其他綜合收益", args.quote, re.I):
         raise ToolProblem("These bonds are already at fair value in capital. This figure is for bonds held at cost: their book value less their fair value. If that isn't shown, report a gap")
     if args.event_rule and known:
@@ -134,6 +153,9 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
                 raise ToolProblem("Give the period_end of this figure")
             if known["kind"] == "flow" and args.period_start is None:
                 raise ToolProblem("Give the period_start and period_end this figure covers")
+        if args.item == "net_profit" and ctx.case.company_type != "ordinary" and _is_shareholders_part(value, args.quote):
+            args = args.model_copy(update={"item": "net_profit_attributable"})  # Total profit and the shareholders' part of it are two figures
+            known = kinds["net_profit_attributable"]
         if args.item in _POSITIVE:
             value = value.lstrip("-")
         if args.item == "income_tax_expense":
@@ -243,6 +265,56 @@ def dated_deposits(pages: list[tuple[str, str]]) -> dict[date, tuple[str, str, s
     return sure
 
 
+_AT_COST = re.compile(r"(measured at amorti[sz]ed cost|at amorti[sz]ed cost|held.to.maturity|以?[摊攤][余餘]成本[计計]量的?(金融投[资資]|[债債][务務]工具|[债債]券))", re.I)
+_CARRYING, _FAIR = re.compile(r"carrying\s+(amount|value)|book value|[账賬帳]面(价值|價值|余额|餘額|金额|金額)", re.I), re.compile(r"fair value|公允(价值|價值)", re.I)
+
+
+def bonds_at_cost(pages: list[tuple[str, str]]) -> dict[date, tuple[str, str, str, str]]:
+    """Bonds held at cost by date: (book value, fair value, page ID, row), from the note on fair values. pages: (page ID, text).
+
+    A row is used only if it proves itself: the fair value is the sum of its three levels. Or the page has two columns only, book value first.
+    """
+    found: dict[date, tuple[str, str, str, str]] = {}
+    for page_id, text in pages:
+        if not (_CARRYING.search(text) and _FAIR.search(text) and _AT_COST.search(text)):
+            continue
+        day: date | None = None
+        for row in text.split("\n"):
+            if (named := full_dates(row)) and len(named) == 1:
+                day = named[0]
+            numbers = re.findall(r"\d{1,3}(?:,\d{3})+|(?<![\d,.])[–—-](?![\d,.])", row)
+            if day is None or day in found or not _AT_COST.search(row) or len([number for number in numbers if number[0].isdigit()]) < 2:
+                continue
+            sizes = [Decimal(number.replace(",", "")) if number[0].isdigit() else Decimal(0) for number in numbers]
+            book, fair = None, None
+            if len(sizes) == 5 and sizes[1] == sum(sizes[2:]):
+                book, fair = numbers[0], numbers[1]  # Book value, fair value, then the three levels
+            elif len(sizes) == 5 and sizes[4] == sum(sizes[1:4]):
+                book, fair = numbers[0], numbers[4]  # Book value, the three levels, then their total
+            elif len(sizes) == 2 and _CARRYING.search(text).start() < _FAIR.search(text).start() and "level 1" not in text.casefold():
+                book, fair = numbers
+            if book and fair and Decimal("0.5") < Decimal(fair.replace(",", "")) / Decimal(book.replace(",", "")) < 2:
+                found[day] = (book, fair, page_id, row)
+    return found
+
+
+def coming_buffer(pages: list[tuple[str, str]], as_of: date) -> tuple[date, str, str, str, str] | None:
+    """A capital buffer that changes on a known later date: (date, new level, level today, page ID, passage). None unless one sentence has all of it."""
+    for page_id, text in pages:
+        for match in _FULL_DATE.finditer(text):
+            later = full_dates(match.group(0))
+            if not later or not 0 < (later[0] - as_of).days <= 730:
+                continue
+            end = re.compile(r"。|(?<=[a-z%)])\.(\s|$)").search(text, match.end())
+            passage = text[match.start(): min(end.end() if end else len(text), match.end() + 400)].strip()
+            before = re.split(r"。|\.\s", text[max(0, match.start() - 160): match.start()])[-1]
+            shares = re.findall(r"(\d{1,2}(?:\.\d+)?)\s*%", passage)
+            if len(set(shares)) == 2 and re.search(r"buffer|surcharge|additional capital|附加[资資]本|[缓緩][冲衝][资資]本|[储儲][备備][资資]本", re.sub(r"\s+", " ", before + passage), re.I):
+                new = shares[0]  # The new level follows the later date. The other one applies until then
+                return later[0], new, next(share for share in shares if share != new), page_id, passage
+    return None
+
+
 def _note_reconciliation(ctx: "Context", fact: Fact) -> bool:
     """Code looks for the reconciliation table, because it decides which EBITDA sets the level (TECH_SPEC 7.1)."""
     if any(other.item == "ebitda_adjustments_published" for other in ctx.store.facts(ctx.case_id)):
@@ -312,19 +384,6 @@ def report_gap(ctx: "Context", agent: str, args: ReportGap) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ intake
-class AskUser(Arguments):
-    question: str = Field(min_length=5, max_length=500)
-    field: str | None = Field(default=None, max_length=60, description="The intake field this fills, if there is one")
-
-
-@tool("ask_user", "Asks the user one missing question. The run waits for the answer. An unknown answer becomes a stated assumption.", AskUser)
-def ask_user(ctx: "Context", agent: str, args: AskUser) -> dict[str, Any]:
-    if (ctx.store.latest_run(ctx.case_id) or {"state": {}})["state"].get("answers", 0) >= 2:
-        raise ToolProblem("The user has already answered two questions. State an assumption instead, and save the plan")
-    ctx.store.update_case(ctx.case_id, pending_question={"id": new_id("ask"), "question": args.question, "field": args.field})
-    return {"status": "waiting for the user"}
-
-
 class PlannedQuestion(Arguments):
     id: str = Field(description="An ID from the checklist, or USER-1, USER-2 for an extra question")
     text: str | None = Field(default=None, max_length=600, description="Only for an extra question, or to make a checklist question more specific")
@@ -351,17 +410,35 @@ def adopt_match(ctx: "Context", match: Company) -> None:
     ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*case.assumptions, note])))
 
 
+def plan_rules(ctx: "Context") -> list[dict[str, Any]]:
+    """The checklist for this case. Without a loan request, the questions about one are left out, because they can't be answered (A2.3, TECH_SPEC 5)."""
+    case = ctx.case
+    asked = about_a_loan(case, ctx.store.documents(ctx.case_id))
+    return [rule for rule in checklist(case.goal) if asked or not rule.get("needs_loan_request")]
+
+
+_LOAN_TERMS = re.compile(r"\b(loan|facility|tenor|repayment source|unsecured|collateral|guarant(or|ee)|draw-?down)\b", re.I)
+# Words about a loan that somebody asked for. A company's existing loans and facilities are its own business, and stay.
+_ABOUT_ONE_LOAN = re.compile(
+    r"\b(requested|proposed|our) (facility|loan)\b|\bif the (facility|loan|lender)\b|\bidentity of the lend|\b(lending|signing) (entity|institution)\b"
+    r"|\bdraw-?down\b[^.]{0,40}\b(should|must|until|before)\b|\bbefore (any )?(draw-?down|payout)\b|\bexposure (cannot|can't|can not) be sized\b|\btreat(s|ed)?\b[^.]{0,60}\bunsecured\b"
+    r"|\b(purpose|amount|tenor|repayment source|security|collateral|guarant\w+)\b[^.]{0,90}\b(not|n't)( been)? (provided|supplied|given|named|found|stated|known|on file)\b"
+    r"|\bno (security|guarant\w+|collateral|facility|loan)\b[^.]{0,70}\b(found|named|provided|offered|given|supplied|requested)\b"
+    r"|\b(provide|confirm|obtain|get|request|ask for|state)\b[^.]{0,40}\b(facility|loan)('s)? (type|amount|terms?|purpose|request)\b", re.I)
+
+
 @tool("save_plan", "Saves the company match, assumptions and ordered questions for the user to approve. Research can't start until they do.", SavePlan)
 def save_plan(ctx: "Context", agent: str, args: SavePlan) -> dict[str, Any]:
-    from ..settings import checklist
-
     case = ctx.case
-    rules = {rule["id"]: rule for rule in checklist(case.goal)}
+    rules, everything = {rule["id"]: rule for rule in plan_rules(ctx)}, {rule["id"] for rule in checklist(case.goal)}
+    asked = about_a_loan(case, ctx.store.documents(ctx.case_id))
     if missing := set(rules) - {question.id for question in args.questions}:
         raise ToolProblem(f"The plan leaves out checklist questions: {', '.join(sorted(missing))}")
     questions = []
     for order, planned in enumerate(args.questions):
         rule = rules.get(planned.id)
+        if rule is None and planned.id in everything:
+            continue  # A question about a loan that nobody asked for
         if rule is None and not (planned.id.startswith("USER-") and planned.text and planned.researcher):
             raise ToolProblem(f"{planned.id} isn't in the checklist. An extra question needs an ID such as USER-1, its text and a researcher")
         questions.append(Question(id=planned.id, text=planned.text or rule["text"], order=order, researcher=rule["researcher"] if rule else planned.researcher, critical=bool(rule and rule["critical"])))
@@ -375,7 +452,7 @@ def save_plan(ctx: "Context", agent: str, args: SavePlan) -> dict[str, Any]:
         ctx.store.update_case(ctx.case_id, borrower_type="large" if listed else args.borrower_type or case.borrower_type)
     if args.company_type and case.company_type == "ordinary":  # Never undoes the user's own choice. They confirm the plan either way
         ctx.store.update_case(ctx.case_id, company_type=args.company_type)
-    ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*case.assumptions, *args.assumptions])))
+    ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*case.assumptions, *(text for text in args.assumptions if case.goal != "lender" or asked or not _LOAN_TERMS.search(text))])))
     ctx.store.set_questions(ctx.case_id, questions)
     ctx.inbox["plan_saved"] = True
     return {"status": "saved. The user now confirms the company and the plan"}
@@ -490,6 +567,10 @@ def compare_facts(ctx: "Context", agent: str, args: CompareFacts) -> dict[str, A
             "relative": f"{(result.relative * 100).quantize(Decimal('0.0001'))}%" if result.relative is not None else None, "checks": [check.model_dump() for check in result.checks], "summary": result.summary}
 
 
+# In a live run, "these bonds are filed under what the bank owes" was logged, and the report then explained it to the reader.
+_RECORD_KEEPING = re.compile(r"\b(filed|label(l)?ed|saved|stored|tagged|placed|recorded|classified) (under|as|in)\b[^.]{0,60}\b(LEN|COM|EQ|STA|USER)-\d|\bfact(s)? label(l)?ed\b|\bfact_[0-9a-f]{6}|\bquestion (LEN|COM|EQ|STA)-\d", re.I)
+
+
 class LogConflict(Arguments):
     question_id: str
     type: Literal["number", "status", "story", "timing", "omission"]
@@ -503,6 +584,8 @@ class LogConflict(Arguments):
 @tool("log_conflict", "Records a contradiction between two sources, after harmless causes are ruled out. Code sets the severity.", LogConflict)
 def log_conflict(ctx: "Context", agent: str, args: LogConflict) -> dict[str, Any]:
     _question(ctx, args.question_id)
+    if _RECORD_KEEPING.search(args.likely_explanation):
+        raise ToolProblem("This is about how a fact was stored, not about the company. A conflict needs two sources that disagree about the company itself")
     facts = _facts(ctx, args.fact_ids)
     involved = set(args.fact_ids) | set(args.claim_ids)
     for conflict in ctx.store.conflicts(ctx.case_id):
@@ -536,7 +619,10 @@ def evidence_status(ctx: "Context", question_id: str) -> tuple[bool, bool, int]:
     facts = [fact for fact in ctx.store.facts(ctx.case_id) if fact.question_id == question_id]
     used = [sources[fact.page_id][0] for fact in facts if sources[fact.page_id][0].tier != "D"]
     open_conflict = any(conflict.question_id == question_id and conflict.state == "open" for conflict in ctx.store.conflicts(ctx.case_id))
-    clean_a = any(document.tier == "A" for document in used) and not open_conflict
+    # "One Tier A source with nothing against it" (PRD section 8). An explained conflict still stands against it if the other side isn't Tier A.
+    known = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}
+    against = any(sources[known[fact_id].page_id][0].tier != "A" for conflict in ctx.store.conflicts(ctx.case_id) if conflict.question_id == question_id for fact_id in conflict.fact_ids if fact_id in known)
+    clean_a = any(document.tier == "A" for document in used) and not open_conflict and not against
     return clean_a or (len({document.origin for document in used}) >= 2 and not open_conflict), open_conflict, len(facts)
 
 
@@ -551,7 +637,7 @@ def set_question_status(ctx: "Context", agent: str, args: SetQuestionStatus) -> 
     _question(ctx, args.question_id)
     may_verify, open_conflict, count = evidence_status(ctx, args.question_id)
     if args.status == "verified" and not may_verify:
-        raise ToolProblem("'verified' needs two independent sources, or one Tier A source with no open conflict. Use another status")
+        raise ToolProblem("'verified' needs two independent sources, or one Tier A source with nothing against it. Use another status")
     if args.status == "single_source" and count == 0:
         raise ToolProblem("There is no fact for this question. Use not_found or no_access, and report a gap")
     if args.status == "conflicting" and not open_conflict:
@@ -613,19 +699,22 @@ _VAGUE = re.compile(r"\b(monitor|watch|keep an eye|follow)\b[^.]{0,30}\b(closely
 @tool("submit_section", "Submits one report section. Every factual sentence needs a real fact, ratio or conflict ID. Unknown IDs are refused.", SubmitSection)
 def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str, Any]:
     report = ctx.store.report(ctx.case_id)
-    if report is None or report.state != "draft":
+    if report is None or report.state != "writing":
         raise ToolProblem("No report is being written now")
     ratios = ctx.store.ratios(ctx.case_id)
     codes: dict[str, str] = {ratio.code: ratio.id for ratio in reversed(ratios) if ratio.case_name == "base" and ratio.variant == "main"}
     known = {"fact": {fact.id for fact in ctx.store.facts(ctx.case_id)}, "ratio": {ratio.id for ratio in ratios}, "conflict": {conflict.id for conflict in ctx.store.conflicts(ctx.case_id)}}
     findings = {finding.id for finding in ctx.store.findings(ctx.case_id)} | {question.id for question in ctx.store.questions(ctx.case_id)}
     problems, sentences = [], []
+    no_loan = ctx.case.goal == "lender" and not about_a_loan(ctx.case, ctx.store.documents(ctx.case_id))
     for number, sentence in enumerate(args.sentences, 1):
         ids = {"fact": sentence.fact_ids, "ratio": [codes.get(name, name) for name in sentence.ratio_ids], "conflict": sentence.conflict_ids}
         if unknown := [name for kind, names in ids.items() for name in names if name not in known[kind]]:
             problems.append(f"Sentence {number} uses unknown IDs: {', '.join(unknown)}")
         elif sentence.kind == "fact" and not any(ids.values()):
             problems.append(f"Sentence {number} is a fact without an ID. Cite its source, or mark it as a judgement")
+        elif no_loan and _ABOUT_ONE_LOAN.search(sentence.text):
+            problems.append(f"Sentence {number} is about a loan, but nobody asked for one. Write about the borrower only, or leave it out")
         elif sentence.kind == "judgement" and re.search(r"\d", sentence.text) and not any(ids.values()):
             problems.append(f"Sentence {number} has a figure, so it needs an ID")
         else:
@@ -634,6 +723,8 @@ def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str,
     for action in args.actions:
         if action.finding_id not in findings:
             problems.append(f"The action '{action.what[:40]}' names an unknown finding or question")
+        elif no_loan and _ABOUT_ONE_LOAN.search(action.what):
+            problems.append(f"The action '{action.what[:40]}' is about a loan, but nobody asked for one")
         elif _VAGUE.search(action.what):
             problems.append(f"'{action.what[:60]}' isn't an action. Name what to do")
         else:
@@ -645,6 +736,10 @@ def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str,
         raise ToolProblem("; ".join(problems[:8]) + ". Correct these and submit the whole section again")
     if not sentences and not actions:
         raise ToolProblem("The section is empty")
+    if args.key == "actions":
+        sentences = [sentence for sentence in sentences if sentence.kind == "judgement"][:2] if actions else sentences  # The table of actions is the section
+    elif sentences:
+        actions = []  # Actions belong in their own section
     ctx.store.save_section(ctx.case_id, report.id, Section(key=args.key, sentences=sentences, actions=actions))
     return {"accepted": args.key, **({"left_out": problems[:8]} if problems else {})}
 

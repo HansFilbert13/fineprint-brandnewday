@@ -1,6 +1,6 @@
 # Backend: Goal-Based Due Diligence Agent
 
-A FastAPI server that plans, researches, calculates and writes a cited due diligence report for three goals: lender, listed equity and start-up. The [PRD](../PRD_Goal_Based_Due_Diligence_Agent.md) says what it does, the [technical specification](../TECH_SPEC.md) how the parts fit, and the [finance reference](../due_diligence_agent_finance_reference_1.md) holds every formula. The rules follow **Rule Version 6**, PRD 1.11 and the second draft of the technical specification.
+A FastAPI server that plans, researches, calculates and writes a cited due diligence report for three goals: lender, listed equity and start-up. The [PRD](../PRD_Goal_Based_Due_Diligence_Agent.md) says what it does, the [technical specification](../TECH_SPEC.md) how the parts fit, and the [finance reference](../due_diligence_agent_finance_reference_1.md) holds every formula. The rules follow **Rule Version 6**. PRD 1.13 and the third draft of the technical specification describe this backend as it is built.
 
 > Every verdict is a **draft recommendation. Not advice. A person decides.** The warning levels are **draft levels, not yet reviewed**. Dixon approved the five fixes of version 6. Hans still has to confirm them.
 
@@ -30,7 +30,7 @@ Fill in `.env`, then start the server:
 
 The server is at <http://localhost:8000>, and its description is at `/docs` and `/openapi.json`. Without the master key in `.env`, no owner's data can be read, so keep a copy of it somewhere safe.
 
-**If a login answers with the code `old_data`,** that account's cases were saved by a build from before rule version 6. Verdict and figure names have changed since, so those cases can't be opened, and the server leaves the file alone. Register a new account, or delete the `var` folder if you don't need any of the data in it.
+**If a login answers with the code `old_data`,** that account's cases were saved by an older build. Stages, verdict names and figure names have changed since, so those cases can't be opened, and the server leaves the file alone. Register a new account, or delete the `var` folder if you don't need any of the data in it.
 
 ## Test it
 
@@ -57,7 +57,7 @@ To check only the four models:
 | `config` | `settings.yaml` has every threshold, limit and model name. `figures.yaml` lists the figure names, `events.yaml` the warning events, `checklists` the questions |
 | `app/data` | Encryption, the owner database, logins and sessions, the document reader, search and guarded web access |
 | `app/rules` | The calculators and the decision table. Exact decimals, no AI |
-| `app/tools` | The 22 tools, and which agent gets which |
+| `app/tools` | The 21 tools, and which agent gets which |
 | `app/agents` | The model client, the prompts, each agent's step and the LangGraph run order |
 | `app/api`, `app/export` | The routes, live progress, and PDF and Word export |
 
@@ -65,10 +65,11 @@ To check only the four models:
 
 1. `POST /api/cases`, then upload any files, then `POST /api/cases/{id}/runs`.
 2. Follow `GET /api/cases/{id}/progress`. At `awaiting_approval`, confirm the company with `PUT /plan` and call `POST /plan/approve`.
-3. At `needs_person`, settle a split or unclear result with `POST /decide` and a reason.
-4. At `awaiting_review`, read `GET /report`, add reviews, and call `POST /reviews/finish`. Exports are marked as drafts until then.
+3. At `finished`, read `GET /report` and download `GET /export`. There is nothing to confirm.
 
 The stage is saved after every step. After a server restart, a run continues when its owner next logs in, because only then can their key be unlocked.
+
+**Approving the company and the plan is the only step for a person.** If the three decision runs disagree, code uses the most cautious verdict. An unclear finding counts in full. If no run is usable, the decision table sets the verdict. The report says so each time (`settled_because`). A missing intake answer becomes a stated assumption.
 
 ## Models in use
 
@@ -99,6 +100,15 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 - **Two columns of a PDF table** are never read as one long number, so correct quotes aren't refused.
 - **A bank's capital requirement** always includes its buffers. K1 isn't graded against the bare 4.5% or 5% minimum.
 - **Hidden text** in web pages and filings is skipped, but a page that sets its text size line by line, such as HSBC's annual report, is read in full.
+- **The newest figure leads.** A bank's capital, liquidity and bad loan ratios are taken at their newest date, with the year-end figure beside them. The ratio table shows each date. Ratios over a period, such as cost-to-income, stay on full years.
+- **A capital requirement that is about to change,** and shares sold since the last report, are shown beside K1. They don't set its level.
+- **K8** is read by code from the note on fair values: book value less fair value of the bonds held at cost. Bonds worth more than their book value hide no loss.
+- **A fact in words** has to be shown by its own quote. A model checks each one, and code moves it to the passage that shows it. If two models find no such passage, the fact is left out.
+- **Events that weren't over,** such as a planned share sale, are followed up in round 2. So are results and company statements that were saved only from news. The company's own figure then replaces the one from the news.
+- **Total net profit** and the part that belongs to shareholders are two figures. A sentence that mixes them is refused.
+- **Two columns of prose** on a PDF page are read one after the other. Read straight across, no sentence could be quoted.
+- **A line of the liquidity coverage table** is never saved as wholesale funding, because it includes business customers' deposits.
+- **Unsupported sentences** are rewritten once, then removed (PRD 7.2). The report says how many were left out.
 - **A researcher that only reads** is told halfway to save what it has found. If a figure that the decision turns on is still missing after round 1, round 2 looks for it by name (`key_figures` in `settings.yaml`).
 - **A record with a different name**, such as a parent company, never replaces the company the user typed.
 
@@ -116,7 +126,7 @@ The technical specification changed too: the verdict names (`no_lend_for_now`, `
 
 `tests/test_v6_rules.py` checks these rules against the real cases in the team's [test log](../test_log.md). The inputs for WellChange and Masonglory come from their SEC filings.
 
-**Proposals 68 to 77 aren't rules yet, so they aren't applied.** Two are prepared for:
+**Version 7 isn't built.** The finance reference in this repository is already version 7, with 27 changes (68 to 94). This code still follows version 6. Dixon's list of the code changes is on the branch `docs/version-7`. Two of the changes are prepared for:
 - **68, stress on a loss:** set `stress.losses_grow` to `true` in `settings.yaml`.
 - **69 and 72, changes to T3:** all of T3 is in `_check_cover` and the two short functions above it, in `app/rules/loans.py`.
 
@@ -130,7 +140,9 @@ The technical specification changed too: the verdict names (`no_lend_for_now`, `
 - A live run takes about 10 to 20 minutes, and longer when several run at once. Research differs a little each time, so the wording, the sources and some gaps differ too. The rules, levels and limits don't.
 - The checker and the decision agent now use the same model, because two of the four specified models aren't available to this key.
 - L7, L12 and L14 often show "Not found" for GDS, because the figures weren't found or don't exist. They are never guessed.
-- **Banks:** an annual report often leaves out the bank's own capital requirement and its latest quarter, so K1's level, K6 and K7 can be "Not found". Upload the Pillar 3 report and the latest quarterly results, and set the cost of equity at intake. The report lists what is missing.
+- **Banks:** an annual report often leaves out the bank's own capital requirement and its latest quarter, so K1's level and K7 can be "Not found". Upload the Pillar 3 report and the latest quarterly results. The report lists what is missing.
+- **K6 without a cost of equity** is an estimate with a beta of 1, because there is no free source for beta. It never counts as a finding. The interest rates and premiums behind it are in `cost_of_equity_estimate` in `settings.yaml`. Refresh them each month, or enter the cost of equity at intake.
+- **Company announcements** are often listed by a script that the app can't run, so it needs web search to find new ones. Without search credits, upload the latest announcements.
 - **Web search costs credits.** A full run makes 20 to 30 searches, so about 50 Tavily credits at the default depth. When the plan has none left, a run goes on with stored documents and says so. `search_depth: basic` in `settings.yaml` halves the cost.
 - An SEC filing above 80 MB isn't read (`filing_mb`).
 - T3 doesn't yet leave out old debt that the new loan repays (A3.10, step 4), because nothing in the intake says how much that is. The result is too strict for a refinancing loan.
@@ -147,4 +159,7 @@ The technical specification changed too: the verdict names (`no_lend_for_now`, `
 - **A loan in another currency** than the accounts is converted first, at the peg for HK and US dollars or at a closing rate from the documents. Without a rate, T3 is "not found".
 - **Other debt in T3** is repaid once. A repayment list by year is used as it is only if it adds up to all the debt. If not, T3 assumes at least this year's repayment every year until the debt is gone.
 - **L18 without interest paid:** if adding it back could turn the figure positive, L18 stays a Warning.
-- **Not in version 1:** comparing runs (R13), custom templates (R15), Traditional Chinese reports, later goals and proposals 68 to 77.
+- **Without a loan request,** the plan leaves out LEN-1, LEN-6 and LEN-7 (A2.3), and the headline says "covers the borrower only, not a specific loan".
+- **"One Tier A source with nothing against it"** (PRD section 8) is read strictly. If a weaker source contradicts it, the question is "single source" even when the conflict is explained, so confidence is Medium at best.
+- **Rules that wait for a reviewer,** such as the latest quarter in K7 (fix 63), say so beside the ratio (`awaiting_confirmation` in `settings.yaml`).
+- **Not in version 1:** comparing runs (R13), custom templates (R15), Traditional Chinese reports, later goals and rule version 7.

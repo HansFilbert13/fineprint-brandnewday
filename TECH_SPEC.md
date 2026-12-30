@@ -1,10 +1,10 @@
 # Technical Specification
 
-**Second draft, 30 December 2026 · Follows [PRD](PRD_Goal_Based_Due_Diligence_Agent.md) version 1.11 and finance rule version 6**
+**Third draft, 30 December 2026 · Matches the backend as built, [PRD](PRD_Goal_Based_Due_Diligence_Agent.md) version 1.13 and finance rule version 6**
 
 The PRD says **what** to build. The [finance reference](due_diligence_agent_finance_reference_1.md) holds the **formulas and rules**. This file says **how the parts fit together**. The [build plan](BUILD_PLAN.md) says **in what order**.
 
-> **Task 0.4:** both of you read this file, change what you disagree with, and then treat it as fixed. After that, change it only together.
+> **This file now describes the backend as it is built.** Building the web app? Start with sections 3 and 4. The exact fields of every request are at <http://localhost:8000/docs> while the server runs. If this file and `/docs` differ, `/docs` is right.
 
 ### Contents
 
@@ -28,16 +28,17 @@ The PRD says **what** to build. The [finance reference](due_diligence_agent_fina
 | **Database** | SQLite, through Python's built-in `sqlite3` |
 | **Encryption** | AES-256-GCM from the `cryptography` package, applied by our own code before saving (PRD 7.7) |
 | **Document reading** | `pdfplumber` and `pypdfium2` (PDF), `python-docx`, `openpyxl`, `python-pptx` |
-| **Web requests** | `httpx` |
+| **Web requests** | `httpx`, with the system's own certificates through `truststore`. Tavily for search |
+| **Models** | One OpenAI-compatible client in `agents/models.py` |
 | **Export** | `reportlab` (PDF), `python-docx` (Word) |
 | **Login** | `argon2-cffi` for passwords. `cryptography` also locks the owner keys |
 | **Backend tests** | `pytest` |
-| **Frontend** | React, TypeScript, Vite, React Router |
-| **Shared types** | `openapi-typescript` generates `frontend/src/api/types.ts` from the running server |
+| **Frontend (not started)** | React, TypeScript, Vite, React Router |
+| **Shared types** | `openapi-typescript` can generate `frontend/src/api/types.ts` from <http://localhost:8000/openapi.json> |
 
 The backend runs on `http://localhost:8000` and the frontend on `http://localhost:5173`.
 
-**Not known until task 0.3:** the model platform's request style. Keep it inside `agents/models.py`, so no other file depends on it.
+The model platform's request style is kept inside `agents/models.py`, so no other file depends on it.
 
 ## 2. Shared data formats
 
@@ -57,12 +58,15 @@ The backend runs on `http://localhost:8000` and the frontend on `http://localhos
 | `goal` | `lender`, `equity`, `startup` | |
 | `borrower_type` | `large`, `sme`, `startup`, `new_business` or null | Lender only (A3.10). Listed companies are always `large`. `new_business` means under 1 year old |
 | `company_type` | `ordinary`, `bank`, `insurer` | Banks use K1 to K9 and insurers N1 to N3, not the L ratios (A4.9) |
-| `company` | object | `legal_name`, `stock_code`, `registration_number`, `lei`, `website`, `place_of_registration`, `confirmed_by_user` |
+| `company` | object | `legal_name`, `stock_code`, `registration_number`, `lei`, `cik`, `website`, `place_of_registration`, `listed_on_hkex`, `hong_kong_incorporated`, `scope_evidence`, `confirmed_by_user` |
 | `as_of_date` | date | Documents published after this date are refused. Today by default |
-| `report_language` | `en`, `zh-Hant` | English by default |
+| `report_language` | `en` | English only in version 1 |
 | `intake` | object | Answers from PRD section 4. Unknown answers are null |
 | `assumptions` | list of text | One for every unknown answer |
-| `stage` | see section 3 | |
+| `stage`, `stage_reason` | see section 3 | The reason is plain words to show the user |
+| `company_matches` | list of companies | What `find_company` found, for the user to choose from |
+
+A request that returns a case also gives `review_status`, `verdict_notice`, `counts`, `draft_verdict` and `draft_verdict_label`. Show the first two on every screen with a result.
 
 There is no owner field. Each owner has a separate database file (PRD 7.7).
 
@@ -117,6 +121,7 @@ A web extract is stored as a one-page document. Figures from `edgar_figures` are
 }
 ```
 
+- `restated` is true if the figure was restated.
 - `item` comes from section 6 for figures. Other facts use a short plain name and `text_value`.
 - `scope` is `group`, `company` or `segment`. Facts with different scopes are not a conflict.
 - `event_rule` is filled when the fact is a warning event, such as `13.19` or `A3.6-1`.
@@ -131,7 +136,7 @@ A web extract is stored as a one-page document. Figures from `edgar_figures` are
 |---|---|
 | `id`, `question_id` | |
 | `type` | `number`, `status`, `story`, `timing`, `omission` |
-| `fact_ids` | At least two facts, or one claim and one fact |
+| `fact_ids`, `claim_ids` | At least two facts, or one claim and one fact |
 | `harmless_causes_checked` | Period, currency, unit, scope, restatement, translation and rounding, each with a result |
 | `likely_explanation`, `settling_action` | |
 | `state` | `explained` or `open` |
@@ -159,12 +164,18 @@ A web extract is stored as a one-page document. Figures from `edgar_figures` are
 - `result` is `ok`, `not_found` or `not_meaningful`.
 - `level` is `healthy`, `warning`, `high` or null.
 - `capped` is true when an asterisk level was limited to a Warning.
+- `display` is the value as text, ready to show. `value` is the exact number, or null.
+- `case_name` is `base`, `downside` or `severe`.
+- `variant` is `main`, or the name of a second version shown for comparison. Only `main` belongs in a simple table.
+- `sets_level` is false for a result that is only for comparison, such as an estimate of K6. It never counts as a finding.
+- `estimate` marks an estimate. `period` is the date of a bank's or insurer's figure.
+- Also sent: `name`, `family`, `raw_level`, `sector`, `sector_level`, `benchmark` and `warnings_count`.
 
 ### Finding
 
 A finding is anything the Decision agent must judge: a flagged ratio, an open conflict or a warning event.
 
-`id`, `source_type` (`ratio`, `conflict`, `event`, `claim`), `source_id`, `family` (A2.2), `severity` (`critical`, `high`, `medium`, `low`), `severity_after`, `summary`.
+`id`, `source_type` (`ratio`, `conflict`, `event`, `claim`), `source_id`, `code`, `family` (A2.2), `confirmed` (false for an event that isn't confirmed), `counts` (whether a Warning counts towards three), `can_lower`, `severity` (`critical`, `high`, `medium`, `low`), `severity_after`, `summary`.
 
 ### Decision
 
@@ -189,7 +200,7 @@ A finding is anything the Decision agent must judge: a flagged ratio, an open co
 ```
 
 - `answer` is `keep`, `lower` or `unclear`.
-- The final record also saves `best_verdict_allowed`, `rule_used`, `final_draft_verdict`, `confidence` and `decided_by` (`agent` or `person`).
+- The final record also saves `best_verdict_allowed`, `rule_used`, `final_draft_verdict`, `confidence`, `confidence_reason`, `decided_by` (`agent`, or `rules` if no run was usable), `settled_because` and `problems` (rules that a run broke).
 
 | Goal | Verdicts, most positive first | Needs a rule in A2.4 |
 |---|---|---|
@@ -201,40 +212,39 @@ These are the names in A2.7. `no_lend_for_now` and `dont_invest_for_now` mean th
 
 ### Report
 
-- **Report:** `id`, `case_id`, `version`, `language`, `state` (`draft`, `reviewed`), `sections`.
+- **Report:** `id`, `case_id`, `version`, `language`, `state` (`writing`, `finished`), `sections`.
 - **Section:** `key` (one of the eight in PRD section 9), `sentences`, `actions`.
-- **Sentence:** `id`, `text`, `kind` (`fact`, `judgement`), `fact_ids`, `ratio_ids`, `conflict_ids`, `citation_result` (`supported`, `partly_supported`, `unsupported`). A `fact` sentence needs at least one ID.
+- **Sentence:** `id`, `text`, `kind` (`fact`, `judgement`), `fact_ids`, `ratio_ids`, `conflict_ids`, `citation_result` (`supported`, `partly_supported`, `unsupported`), `citation_reason`. Sentences that stay unsupported after one rewrite are removed. A `fact` sentence needs at least one ID.
 - **Action:** `what`, `why`, `owner`, `when`, `finding_id`. All five are required.
 
-### Gap and review
+### Gap
 
 - **Gap:** `id`, `question_id`, `item`, `reason` (`not_found`, `no_access`, `limit_reached`, `error`), `tried` (list of places), `request` (what to ask the user or company for).
-- **Review:** `id`, `target_type`, `target_id`, `action` (`accept`, `edit`, `reject`, `override`), `before`, `after`, `reason`, `reviewer`, `time`. An override always needs a reason.
 
 ## 3. Run stages
 
+**The run waits for the user once,** at `awaiting_approval`. After that it goes to `finished` without stopping.
+
 | Stage | What is happening | Next |
 |---|---|---|
-| `intake` | Intake agent works, or waits for the user's answers | `awaiting_approval` |
+| `intake` | Intake agent works | `awaiting_approval` |
 | `awaiting_approval` | **Paused.** User confirms the company and plan | `researching` |
 | `researching` | Supervisor and researchers | `cross_checking` |
 | `cross_checking` | Cross-checker | `researching` or `calculating` |
 | `calculating` | Code: ratios, stress test, findings | `deciding` |
-| `deciding` | Decision agent, three times | `needs_person` or `writing` |
-| `needs_person` | **Paused.** Unclear or split result | `writing` |
+| `deciding` | Decision agent, three times. Code settles a split or unclear result (7.6) | `writing` |
 | `writing` | Report writer | `verifying` |
-| `verifying` | Citation checker | `writing` once, then `awaiting_review` |
-| `awaiting_review` | **Paused.** User reviews | `reviewed` |
-| `reviewed` | Finished | New run |
+| `verifying` | Citation checker | `writing` once, then `finished` |
+| `finished` | The final report and verdict are ready to read and export | New run |
 | `out_of_scope` | Company isn't a Hong Kong company | None |
 | `stopped` | User stopped it. Partial results are kept | New run |
 | `failed` | Couldn't continue. The reason is shown and partial results are kept | New run |
 
-The stage is saved after every step, so a restarted server continues from the last saved stage.
+The stage is saved after every step, so a restarted server continues from the last saved stage, once the owner logs in again.
 
 ## 4. Requests between frontend and backend
 
-All addresses start with `/api`. Errors return `{"code": "...", "message": "..."}` in plain words.
+All addresses start with `/api`. Every request except `GET /health`, `POST /auth/register` and `POST /auth/login` needs the login cookie. Errors return `{"code": "...", "message": "..."}` in plain words.
 
 | Request | Purpose | Screen | File |
 |---|---|---|---|
@@ -248,20 +258,40 @@ All addresses start with `/api`. Errors return `{"code": "...", "message": "..."
 | `POST /cases/{id}/documents` | Upload a file with its type and date | NewCase, PlanApproval | `documents.py` |
 | `GET /cases/{id}/documents` | List documents and any that couldn't be read | NewCase, Report | `documents.py` |
 | `GET /cases/{id}/pages/{page_id}` | Page text, image and quote position | Report | `documents.py` |
-| `POST /cases/{id}/runs` | Start the intake step or a new run | NewCase | `runs.py` |
+| `POST /cases/{id}/runs` | Start the intake step. After a run has ended, start a new one on the same documents and facts | NewCase | `runs.py` |
 | `GET /cases/{id}/progress` | Live progress as a stream | Progress | `runs.py` |
-| `POST /cases/{id}/answers` | Answer a question from the Intake agent | Progress | `runs.py` |
-| `POST /cases/{id}/decide` | A person settles an unclear or split result | Progress | `runs.py` |
 | `POST /cases/{id}/stop` | Stop and keep partial results | Progress | `runs.py` |
-| `GET /cases/{id}/report` | Report, ratios, conflicts, gaps, coverage and sources | Report | `reports.py` |
-| `GET /cases/{id}/export?format=pdf` | Download as `pdf` or `docx` | Review | `reports.py` |
-| `POST /cases/{id}/reviews` | Accept, edit, reject or override | Review | `reviews.py` |
-| `POST /cases/{id}/reviews/finish` | Mark the report as reviewed | Review | `reviews.py` |
-| `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | Login | Login | `auth.py` |
+| `GET /cases/{id}/report` | Report, verdict, decisions, ratios, findings, conflicts, claims, gaps, coverage, facts, sources and models. Works before the report is finished | Report | `reports.py` |
+| `GET /cases/{id}/export?format=pdf` | Download as `pdf` or `docx`. Works at `finished` | Report | `reports.py` |
+| `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | Account and login. A new password needs 10 characters | Login | `auth.py` |
+| `GET /health` | Whether the server runs | None | `main.py` |
 
 **Progress stream:** server-sent events. Each event has `time`, `stage`, `agent`, `message` and `counts` (`questions_answered`, `questions_total`, `sources_read`, `conflicts`, `gaps`).
 
-**Before login is built (task 4.3):** the server uses one test owner. Every request still goes through one function, `current_owner()`, so login can be added in one place.
+Each event has a number. After a lost connection, send the last one as `Last-Event-ID`, and the stream goes on from there.
+
+**What to show as the verdict:** `verdict.headline` from the report. It is the label, plus "covers the borrower only, not a specific loan" if nobody asked for a loan. Show `verdict.notice` and `verdict.review_status` beside it. `verdict.label` is the short form. If `verdict.settled_because` has text, show it too: it says that the decision runs disagreed, and what was used.
+
+### Changes the web app design needs
+
+The [current design](https://claude.ai/artifact/3YJZi3de6hrXdDRKWGaiw3#page-dcb81aee8d83) has eight screens. The backend has no requests for two of them.
+
+| Screen in the design | Keep it? | Backend |
+|---|---|---|
+| **1. My cases** | Yes | `GET /cases`. Each case has `stage` and `draft_verdict_label` |
+| **2. New case** | Yes | `POST /cases`, then `POST /cases/{id}/documents` for files, then `POST /cases/{id}/runs`. The loan part is optional |
+| **3. Approve the plan** | Yes. **The only step where the user confirms something** | `GET` and `PUT /cases/{id}/plan`, then `POST /cases/{id}/plan/approve` |
+| **4. Watch the research** | Yes. At `finished`, go straight to screen 6 | `GET /cases/{id}/progress`, `POST /cases/{id}/stop` |
+| **5. When a person must decide** | **Remove** | Code settles it. Show `verdict.settled_because` on screen 6 |
+| **6. Report** | Yes. This is the last step. Replace the review button with the PDF and Word downloads | `GET /cases/{id}/report`, `GET /cases/{id}/export` |
+| **7. Open a source** | Yes | `GET /cases/{id}/pages/{page_id}?fact_id=...` gives the page and where the quote is |
+| **8. Review and finish** | **Remove** | No accept, edit, reject or finish request exists |
+
+**Also change:** take the steps for screens 5 and 8 out of the bar at the top. Add a **login and register** screen, which the design doesn't have. A lender plan without a loan request has 9 questions. Bank reports show K ratios, not L ratios, so build the ratio table from the `ratios` list and not from fixed names.
+
+**Login:** a cookie that scripts can't read. Send requests with credentials. The web app's address is set with `FRONTEND_ORIGIN` in `backend/.env`, `http://localhost:5173` by default. The account system is username and password only. Password reset isn't built.
+
+**Upload form:** `file` and `document_type`, and optionally a date and a publisher. `document_type` sets the tier, and `/docs` lists its values.
 
 ## 5. Checklist questions
 
@@ -289,7 +319,7 @@ These become the files in `backend/config/checklists`. Each goal uses the shared
 | `LEN-6` | What security and guarantees are offered, and are the assets already charged? | Goal | Yes, if the loan is secured | L10, A3.7, A3.11 |
 | `LEN-7` | Does the borrower have authority to borrow, and is it linked to the bank? | Legal | Yes | A3.7, A3.11 |
 
-If there is no loan request, leave out `LEN-1`, `LEN-6` and `LEN-7` (A2.3).
+If there is no loan request, the plan leaves out `LEN-1`, `LEN-6` and `LEN-7` (A2.3), so a lender plan then has 9 questions, not 12. A loan term in the intake or an uploaded application counts as a request.
 
 ### Listed equity
 
@@ -317,17 +347,17 @@ If there is no loan request, leave out `LEN-1`, `LEN-6` and `LEN-7` (A2.3).
 
 ## 6. Figures the calculator needs
 
-Agents save figures under exactly these names. A ratio with a missing required figure returns `not_found`.
+Agents save figures under exactly these names. **The full list, with a description of each, is `backend/config/figures.yaml`.** It has more names than the summary below. A ratio with a missing required figure returns `not_found`.
 
 **Shared figures:** `revenue`, `cost_of_sales`, `operating_profit`, `ebit`, `depreciation_amortisation`, `adjusted_ebitda`, `interest_expense`, `net_profit`, `pre_tax_profit`, `operating_cash_flow`, `capital_spending`, `cash_unrestricted`, `cash_restricted`, `short_term_debt`, `long_term_debt`, `lease_liabilities`, `total_equity`, `total_assets`, `total_liabilities`, `current_assets`, `current_liabilities`, `inventory`, `receivables`, `payables`, `largest_customer_revenue`, `interest_income`, `interest_capitalised`, `interest_paid`, `interest_received`, `perpetual_securities`, `guarantees_given`, `loans_to_outside_parties`, `unhedged_foreign_debt`
 
 **Lender only:** `cash_tax`, `maintenance_capex`, `principal_due_12m`, `undrawn_committed_lines`, `floating_rate_debt`, `new_loan_amount`, `prior_ranking_debt`, `collateral_value`, `lease_liabilities_due_12m`, `capex_next_12m`, `dividends_and_distributions`, `debt_due_by_year`, `debt_repayable_on_demand`, `new_loan_rate`, `new_loan_years`, `group_yearly_sales`, `staff_count`
 
-**Equity only:** `share_price`, `shares_outstanding`, `shares_outstanding_prior_year`, `shares_diluted`, `earnings_per_share`, `dividend_per_share`, `dividends_paid`, `one_off_gains`, `goodwill`, `controlling_holder_shares`, `controlling_holder_pledged_shares`, `minority_interests`, `preferred_shares`, `associates`, `tax_rate`, `wacc`
+**Equity only:** `share_price`, `shares_outstanding`, `shares_diluted`, `earnings_per_share`, `dividend_per_share`, `dividends_paid`, `one_off_gains`, `goodwill`, `controlling_holder_shares`, `controlling_holder_pledged_shares`, `minority_interests`, `preferred_shares`, `associates`, `tax_rate`, `wacc`
 
-**Start-up only:** `cash_balance`, `monthly_net_burn`, `net_burn_period`, `new_recurring_revenue_period`, `sales_marketing_spend`, `new_customers`, `monthly_revenue_per_customer`, `gross_margin`, `gross_margin_prior_year`, `monthly_churn`, `paying_customers`, `paying_customers_prior_year`, `fixed_commitments`, `one_off_revenue`, `customer_prepayments`, `client_money`
+**Start-up only:** `cash_balance`, `monthly_net_burn`, `net_burn_period`, `new_recurring_revenue_period`, `sales_marketing_spend`, `new_customers`, `monthly_revenue_per_customer`, `gross_margin`, `monthly_churn`, `paying_customers`, `fixed_commitments`, `one_off_revenue`, `customer_prepayments`, `client_money`
 
-**Banks and insurers:** `cet1_ratio`, `cet1_requirement`, `cet1_capital`, `lcr`, `nsfr`, `bad_loan_ratio`, `cost_to_income`, `return_on_equity`, `latest_quarter_profit`, `one_off_gains`, `dividend_per_share`, `dividend_per_share_prior_period`, `deposits`, `deposits_prior_quarter`, `uninsured_deposits`, `unrealised_bond_losses`, `solvency_ratio`, `combined_ratio`
+**Banks and insurers:** `cet1_ratio`, `cet1_requirement`, `cet1_capital`, `lcr`, `nsfr`, `bad_loan_ratio`, `cost_to_income`, `return_on_equity`, `latest_quarter_profit`, `one_off_gains`, `dividend_per_share`, `dividend_per_share_prior_period`, `deposits`, `deposits_prior_quarter`, `uninsured_deposits`, `unrealised_bond_losses`, `bonds_at_cost_book_value`, `bonds_at_cost_fair_value`, `cet1_minimum`, `capital_buffers`, `capital_buffer_now`, `capital_buffer_next`, `cet1_requirement_next`, `cet1_capital_raised_after`, `bad_loans`, `total_loans`, `net_profit_attributable`, `solvency_ratio`, `combined_ratio`
 
 **Built from other figures**
 
@@ -348,6 +378,10 @@ Agents save figures under exactly these names. A ratio with a missing required f
 - **`maintenance_capex` missing:** use depreciation, but never more than total capital spending, and label the ratio an **estimate** (A2.1 rule 13).
 - **Loans the bank can call back at any time:** use the agreed schedule for L1, L5, L17 and T3, and show L17 again with the full amount (A3.3).
 - **Prior-year figures** use the same name with an earlier period.
+- **Banks, newest date first:** K1 to K4 use the newest date, with the year-end figure in the notes. K5 and K6 use full years where they are known.
+- **K1** is graded on points above the bank's own requirement with its buffers. A requirement that will change, and shares sold since, are shown as second versions that don't set the level.
+- **K6 and N3 without a cost of equity:** an estimate with a beta of 1, from the rates in `cost_of_equity_estimate`. It never counts as a finding.
+- **K8** is book value less fair value of the bonds held at cost, over CET1 capital. If they are worth more than their book value, it is 0%.
 
 ## 7. Calculation and verdict rules in detail
 
@@ -395,20 +429,24 @@ Use the family table in A2.2. **Each family gives one finding,** at the level of
 
 Follow A2.3. A question is **answered** when its status is `verified` or `single_source`. It is **open** when its status is `conflicting`, `not_found` or `no_access`.
 
+- Any critical question that is `single_source` makes confidence Medium.
+- `verified` needs two independent sources, or one Tier A source with nothing against it. A conflict with a weaker source counts against it, even if it is explained.
+- Questions about a loan don't count if there is no loan request.
+
 ### 7.6 Setting the verdict
 
 1. Code creates findings and their severity.
 2. The Decision agent judges them, three separate times.
-3. If the three verdicts match, use run 1. For each finding, keep the strictest of the three judgements. If the verdicts differ, or any critical question or High finding is answered `unclear`, go to `needs_person`.
+3. If the three verdicts match, use run 1. For each finding, keep the strictest of the three judgements. If the verdicts differ, use the most cautious one. A serious finding answered `unclear` counts in full. Runs that gave no answer or broke a rule are left out. `settled_because` records all of this, and the report shows it.
 4. Code checks every lowered finding against PRD 7.3 and recalculates.
 5. Code reads table A2.4 from the top and sets the **best verdict allowed**.
-6. If the proposed verdict is more positive, the agent gets one retry with the reason. If it fails again, a person decides.
+6. If the proposed verdict is more positive, the agent gets one retry with the reason. If it fails again, that run is left out. If no run is left, the best verdict allowed becomes the verdict, and `decided_by` is `rules`.
 
 **"The downside case fails"** means L16 or L17 below 1.00x in the Downside case for a lender (A3.5), and a yearly return below 0% in the bear case for equity (A2.4). L1 alone never triggers it.
 
 **The lender core test** fails if L16 **and** L17 are both below 1.00x in the base case, if T3 fails on every allowed schedule, or if the loan type isn't offered (A3.10). Test shorter loans before saying that T3 fails.
 
-> **Two of these rules may change.** Testing on 30 December found faults in T3 and in the stress test for loss-making companies (A14, items 68 and 72). Keep both easy to edit.
+> **Rule version 7 changes some of these rules,** among them T3 and the stress test for loss-making companies. **The finance reference in this repository is already version 7, and the backend still follows version 6.** Dixon's list of the code changes is on the branch `docs/version-7`.
 
 ### 7.7 Expected return for listed equity
 
@@ -426,7 +464,7 @@ Every agent gets a system prompt, the inputs below and its tools from PRD 7.6. P
 
 | Agent | Receives | Returns | Finished when |
 |---|---|---|---|
-| **Intake** | Goal, company name, intake answers, uploaded file list, checklist | Company matches, borrower type, assumptions, ordered questions | `save_plan` succeeds |
+| **Intake** | Goal, company name, intake answers, whether a loan was requested, uploaded file list, checklist | Company matches, borrower type, assumptions, ordered questions | `save_plan` succeeds |
 | **Supervisor** | Approved questions, coverage, gaps, conflicts, limits left | Assignments for researchers | `finish_research` is called, or a limit is reached |
 | **Researcher** | One to three questions, its speciality, the figure names it needs, company, `as_of_date` | Saved facts, claims and gaps | Every question has a fact or a gap |
 | **Cross-checker** | Facts, claims and questions, without the researcher's reasoning | Conflicts, question statuses and gaps | Every question has a final status |
@@ -446,13 +484,13 @@ Rule 4 matters for the Prenetics test: the models may already know what happened
 
 ## 9. Settings file
 
-`backend/config/settings.yaml` has these parts. The values come from the finance reference, and none are written in code.
+`backend/config/settings.yaml` holds every level, limit and model name. The values come from the finance reference, and none are written in code. **This is a shortened example.** The file itself is the reference.
 
 ```yaml
 models:
   research: Qwen3.8-Flash
-  check: Qwen3.8-Max
-  decide: Kimi-K3.1-Pro
+  check: DeepSeek-V4.1-Flash-1017   # First choice Qwen3.8-Max: our key isn't authorised for it
+  decide: DeepSeek-V4.1-Flash-1017  # First choice Kimi-K3.1-Pro: the same
   write: DeepSeek-V4.1-Flash-1017
 limits:
   research_rounds: 3
@@ -466,16 +504,19 @@ levels:
   L6: {better: higher, healthy: 1.2, high: 1.0, benchmark: false}
   K9: {better: lower, healthy: 0.50, high: 0.80, benchmark: false, high_by_exception: true}
 sector_levels:
-  data_centre:
+  long_contract_infrastructure:
     L3: {healthy: 4.0, high: 7.0}
     L4: {healthy: 4.0, high: 7.0}
     L13: {healthy: 2.75, high: 1.75}
 stress:
-  downside: {ebitda_change: -0.20, rate_points: 1}
-  severe: {ebitda_change: -0.35, rate_points: 2, lose_largest_customer: true}
+  downside: {ebitda_change: -0.20, rate_points: 0.01}
+  severe: {ebitda_change: -0.35, rate_points: 0.02, lose_largest_customer: true}
 equity: {minimum_rate: 0.08, sell_below: 0.0, trading_cost: 0.00217, years_to_value: 3}
 sme: {manufacturing_staff_below: 100, other_staff_below: 50, group_sales_max_hkd: 500000000}
 market: {base_rate: 0.045, checked_on: 2026-12-30}
+cost_of_equity_estimate: {valid_days: 100, beta: 1}  # And a rate and a premium for RMB and HKD. Refresh monthly
+awaiting_confirmation: {K7: "Fix 63. Hans still has to confirm it"}  # Shown beside the ratio
+search_depth: advanced  # basic halves the search credits
 labels:
   review_status: "Draft levels, not yet reviewed"
   verdict: "Draft recommendation. Not advice. A person decides."
@@ -485,7 +526,6 @@ blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
 - `benchmark: false` means an asterisk level. It is capped at Warning, unless `high_by_exception` is true (A2.2).
 - A value exactly on a limit takes the better level (A2.1).
 - `blocked_sites` also covers every subdomain.
-- The level lines above are examples of the layout. Task 1.1 adds the rest.
 
 ## 10. Errors, limits and safety
 
@@ -495,7 +535,9 @@ blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
 | A model returns the wrong format | Ask once for a corrected answer, then record a gap |
 | One researcher fails | The others continue |
 | A limit is reached | Open questions become gaps with the reason `limit_reached` |
-| The Decision agent fails twice | Go to `needs_person` |
+| Web search has no credits left | One gap and one message. The run goes on with stored documents |
+| A sentence stays unsupported after one rewrite | It is removed, and the report says how many were |
+| The Decision agent fails twice | Leave that run out. If none is left, the decision table sets the verdict |
 | The report writer or citation checker fails twice | Go to `failed` and keep all facts, ratios and the verdict |
 | A file can't be read | Show it in the document list with the reason |
 
@@ -506,7 +548,7 @@ blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
 
 ## 11. Choices made to fill gaps
 
-The earlier documents left these open. They are working defaults, so change any you disagree with in task 0.4. Items marked with a star also need the finance reviewers.
+The earlier documents left these open. They are working defaults, and the backend follows them. Tell the other person before you change one. Items marked with a star also need the finance reviewers.
 
 1. **Target prices** are optional. The default valuation comes from A4.7 (7.7).
 2. **Critical questions** are the ones marked in section 5. They now match A2.3. ★

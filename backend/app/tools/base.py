@@ -52,7 +52,7 @@ def tool(name: str, text: str, arguments: type[Arguments]) -> Callable:
 _RESEARCH = ("search_documents", "read_page", "web_search", "fetch_page", "save_fact", "report_gap")
 # PRD 7.6. Only researchers can reach the web, and no agent can change a ratio, a severity level or a tier.
 AGENT_TOOLS: dict[str, tuple[str, ...]] = {
-    "intake": ("find_company", "search_documents", "read_page", "ask_user", "save_plan"),
+    "intake": ("find_company", "search_documents", "read_page", "save_plan"),
     "supervisor": ("get_progress", "assign_research", "finish_research"),
     "financial": (*_RESEARCH, "edgar_search", "edgar_figures"),
     "legal": (*_RESEARCH, "edgar_search", "find_company"),

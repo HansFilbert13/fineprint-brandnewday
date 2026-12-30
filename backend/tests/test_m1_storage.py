@@ -50,7 +50,6 @@ def filled(store):
     report = store.start_report(case.id)
     store.save_section(case.id, report.id, Section(key="decision_summary", sentences=[Sentence(id=new_id("sent"), text="Short-term debt is RMB 3,648.9 million.", kind="fact", fact_ids=[fact.id])],
                                                    actions=[Action(what="Request the facility letters", why="Lines are unproven", owner="Relationship manager", when="Before approval", finding_id=finding.id)]))
-    store.add_review(case.id, target_type="finding", target_id=finding.id, action="accept", reviewer="Reviewer Name")
     run = store.start_run(case.id, {"research": "Qwen3.8-Flash"}, {"rounds": 3}, {"note": "checkpoint words"})
     store.log_call(case.id, run, agent="financial", tool="web_search", input={"query": "GDS lenders"}, result={"hits": 3}, error=None, milliseconds=5)
     return {"case": case, "document": document, "page": page, "fact": fact, "claim": claim, "conflict": conflict, "report": report}
@@ -252,7 +251,7 @@ def test_deleting_a_case_removes_everything(filled, store):
 def test_stage_changes_follow_the_table(store):
     case = store.add_case(make_case())
     with pytest.raises(Refused):
-        store.set_stage(case.id, "reviewed")
+        store.set_stage(case.id, "finished")
     store.set_stage(case.id, "awaiting_approval")
     store.set_stage(case.id, "stopped", "The user stopped it")
     assert store.get_case(case.id).stage_reason == "The user stopped it"

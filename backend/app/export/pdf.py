@@ -50,7 +50,7 @@ def make_pdf(content: Content) -> bytes:
         made.splitInRow = int(max(made._rowHeights[1:], default=0) + made._rowHeights[0] > page_height)
         return made
 
-    story = [Paragraph(_words(content.company), title), Paragraph(_words(content.title), body), Spacer(1, 6), Paragraph(_words(f"Draft verdict: {content.verdict}"), heading), *(Paragraph(f"<b>{_words(name)}:</b> {_words(value)}", body) for name, value in content.facts)]
+    story = [Paragraph(_words(content.company), title), Paragraph(_words(content.title), body), Spacer(1, 6), Paragraph(_words(f"Verdict: {content.verdict}"), heading), *(Paragraph(f"<b>{_words(name)}:</b> {_words(value)}", body) for name, value in content.facts)]
     for block in content.blocks:
         story.append(Paragraph(_words(block.title), heading))
         for text, note in block.paragraphs:
@@ -66,15 +66,9 @@ def make_pdf(content: Content) -> bytes:
 
     def decorate(canvas, document) -> None:
         canvas.saveState()
-        if content.mark:
-            canvas.setFillColor(_RED)
-            canvas.setFont("Helvetica-Bold", 10)
-            canvas.drawCentredString(A4[0] / 2, A4[1] - 11 * mm, content.mark)
-            canvas.setFillAlpha(0.07)
-            canvas.setFont("Helvetica-Bold", 96)
-            canvas.translate(A4[0] / 2, A4[1] / 2)
-            canvas.rotate(52)
-            canvas.drawCentredString(0, -30, "DRAFT")
+        canvas.setFillColor(_RED)
+        canvas.setFont("Helvetica", 8)
+        canvas.drawCentredString(A4[0] / 2, A4[1] - 11 * mm, content.note)
         canvas.restoreState()
         canvas.saveState()
         canvas.setFillColor(colors.HexColor("#5b6770"))
@@ -84,5 +78,5 @@ def make_pdf(content: Content) -> bytes:
         canvas.restoreState()
 
     buffer = io.BytesIO()
-    SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm, bottomMargin=18 * mm, title=f"{content.company}: {content.title}", author="Goal-Based Due Diligence Agent", subject=content.mark or "Reviewed").build(story, onFirstPage=decorate, onLaterPages=decorate)
+    SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm, bottomMargin=18 * mm, title=f"{content.company}: {content.title}", author="Goal-Based Due Diligence Agent", subject=content.note).build(story, onFirstPage=decorate, onLaterPages=decorate)
     return buffer.getvalue()

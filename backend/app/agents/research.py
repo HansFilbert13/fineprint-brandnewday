@@ -8,12 +8,12 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from ..rules.figures import fact_amount, same_company
-from ..schemas import Question
+from ..schemas import Fact, Question
 from ..settings import checklist, config, event_rules, figure_names, figures_for
 from ..tools import call_tool
-from ..tools.records import dated_deposits, read_by_column
+from ..tools.records import bonds_at_cost, coming_buffer, dated_deposits, read_by_column
 from ..tools.research import reportable_figures
-from .checking import missing_key_figures, reconciliation_pages, relevant_questions
+from .checking import loose_ends, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
 from .common import as_json, case_facts, prompt
 from .context import Assignment, Stopped
 from .models import ModelFailed, run_agent
@@ -30,7 +30,8 @@ def run_research(ctx: "Context") -> bool:
     limits = config()["limits"]
     ctx.assignments, ctx.finished_reason = [], None
     waiting, missing = _waiting(ctx), missing_key_figures(ctx) if ctx.round == 2 else []
-    if ctx.round > limits["research_rounds"] or ctx.out_of_time() or not (waiting or missing):
+    loose = loose_ends(ctx) if ctx.round == 2 else {}
+    if ctx.round > limits["research_rounds"] or ctx.out_of_time() or not (waiting or missing or any(loose.values())):
         close_open_questions(ctx)
         return False
     ctx.say("supervisor", f"Research round {ctx.round} of {limits['research_rounds']}")
@@ -41,7 +42,7 @@ def run_research(ctx: "Context") -> bool:
                       unfinished=lambda: None if ctx.assignments else "Assign research to the free researchers. If nothing useful is left, call finish_research.")
     except ModelFailed as error:
         ctx.say("supervisor", f"{error}. Questions go to their usual researchers")
-    if ctx.finished_reason and ctx.round > 1 and not missing:
+    if ctx.finished_reason and ctx.round > 1 and not missing and not any(loose.values()):
         ctx.say("supervisor", ctx.finished_reason)
         close_open_questions(ctx)
         return False
@@ -49,6 +50,8 @@ def run_research(ctx: "Context") -> bool:
         _fill(ctx, waiting if ctx.round == 1 else [question for question in waiting if question.critical] if not ctx.assignments else [])
     if missing:
         _look_again(ctx, missing)
+    if any(loose.values()):
+        _tie_up(ctx, loose)
     if not ctx.assignments:
         close_open_questions(ctx)
         return False
@@ -62,6 +65,7 @@ def run_research(ctx: "Context") -> bool:
                 fill_reported_figures(ctx)
             fill_adjusted_ebitda(ctx)
             fill_deposits(ctx)
+            fill_bank_notes(ctx)
         except Stopped:
             raise
         except Exception as error:  # A safety net must never end a run
@@ -155,6 +159,70 @@ def fill_deposits(ctx: "Context") -> int:
     if added:
         ctx.say("financial", f"Code read customer deposits at {added} more date{'s' if added > 1 else ''} from the bank's own reports")
     return added
+
+
+def fill_bank_notes(ctx: "Context") -> int:
+    """Code reads two things that researchers miss in a bank's notes: the fair value of bonds held at cost (K8), and a capital buffer that is about to change (K1)."""
+    case, added = ctx.case, 0
+    home = next((rule["id"] for rule in checklist(case.goal) if "bonds_at_cost_fair_value" in rule.get("bank_figures", [])), None)
+    if case.company_type != "bank" or home not in {question.id for question in ctx.store.questions(ctx.case_id)}:
+        return 0
+    own = {document.id for document in ctx.store.documents(ctx.case_id) if document.tier in ("A", "B")}
+    pages, held = [(page.id, page.text) for page in ctx.store.pages(ctx.case_id) if page.document_id in own], ctx.store.facts(ctx.case_id)
+    known = {(fact.item, fact.period_end) for fact in held}
+    like = next((fact for item in ("deposits", "cet1_capital", "total_loans", "net_profit") for fact in held if fact.item == item and fact.value and fact.currency and fact.scale != "one"), None)
+
+    def save(**fields: object) -> bool:
+        return "fact_id" in call_tool(ctx, "financial", "save_fact", {"question_id": home, **fields})
+
+    for day, (book, fair, page_id, row) in bonds_at_cost(pages).items() if like else ():
+        # The same report prints both dates, and all its tables count in one scale.
+        if ("bonds_at_cost_fair_value", day) not in known and 0 <= (case.as_of_date - day).days <= 800:
+            both = [save(item=item, value=value, currency=like.currency, scale=like.scale, period_end=str(day), page_id=page_id, quote=row) for item, value in (("bonds_at_cost_book_value", book), ("bonds_at_cost_fair_value", fair))]
+            added += all(both)
+    if not any(fact.item in ("cet1_requirement_next", "capital_buffer_next") for fact in held) and (coming := coming_buffer(pages, case.as_of_date)):
+        day, new, now, page_id, passage = coming
+        added += save(item="capital_buffer_next", value=new, unit="percent", period_end=str(day), page_id=page_id, quote=passage) and save(item="capital_buffer_now", value=now, unit="percent", page_id=page_id, quote=passage)
+    if added:
+        ctx.say("financial", "Code read the fair value of bonds held at cost, or a coming change in the bank's capital buffers, from its own reports")
+    return added
+
+
+def _tie_up(ctx: "Context", loose: dict[str, list[Fact]]) -> None:
+    """Sends researchers after the end of each unfinished event, and after the company's own source for facts that rest on news."""
+    planned = {question.id for question in ctx.store.questions(ctx.case_id)}
+
+    def send(role: str, facts: list[Fact], focus: str) -> None:
+        mine = next((assignment for assignment in ctx.assignments if assignment.researcher == role), None)
+        if mine is None:
+            if len(ctx.assignments) >= config()["limits"]["researchers_at_once"]:
+                return
+            mine = Assignment(role, [])
+            ctx.assignments.append(mine)
+        mine.question_ids = list(dict.fromkeys([*mine.question_ids, *(fact.question_id for fact in facts if fact.question_id in planned)]))[: config()["limits"]["questions_per_assignment"]]
+        mine.focus, mine.second_look = f"{mine.focus} {focus}".strip(), True
+
+    said = lambda fact: f'"{(fact.text_value or "")[:260]}"'  # noqa: E731
+    parts = []
+    if loose["pending"]:
+        parts.append(f"These events weren't over when they were last reported. Find out how each one ended by {ctx.case.as_of_date}: completed, approved, refused or withdrawn, on what date, and what it changed, such as the money raised or each large shareholder's new stake. "
+                     f"Search in English and Chinese with words such as completed, result, 完成, 发行结果, and prefer the company's own announcement. Save the outcome with its date, or report a gap that names the date of the last report: {'; '.join(said(fact) for fact in loose['pending'])}.")
+    if loose["original"]:
+        parts.append(f"These facts come from news, but the company published them itself. Find the company's own document and save them again from it: {'; '.join(said(fact) for fact in loose['original'])}.")
+    if loose["sale"]:
+        sale = loose["sale"][0]
+        document = ctx.store.document(ctx.case_id, ctx.store.page(ctx.case_id, sale.page_id).document_id)
+        told = f"Shares were sold after the ownership figures that are saved: {said(sale)}. Read document_id {document.id} ({document.title[:80]})."
+        send("legal", [fact for fact in ctx.store.facts(ctx.case_id) if fact.unit == "percent" and re.search("sharehold|stake|holding", fact.item)][:1] or [sale], f"{told} Find the list of large shareholders AFTER the sale. Save each one's new stake under the same item name as before, with period_end = the day of the sale.")
+        if ctx.case.company_type == "bank":
+            home = next((rule["id"] for rule in checklist(ctx.case.goal) if "cet1_capital_raised_after" in rule.get("bank_figures", [])), None)
+            send("financial", [sale.model_copy(update={"question_id": home})] if home else [sale], f"{told} Save the net money raised as cet1_capital_raised_after, with period_end = the day of the sale.")
+    if parts:
+        send("business", [*loose["pending"], *loose["original"]], " ".join(parts))
+    if loose["figures"]:
+        send("financial", loose["figures"], "These results are saved only from news. Find each one in the company's own report for the same period, and save it from there under the same name. Take total net profit and the shareholders' part as two figures: "
+             + "; ".join(f"{plain_name(fact.item)} for {fact.period_start or ''} to {fact.period_end}" for fact in loose["figures"]) + ".")
+    ctx.say("supervisor", "Following up on " + " and ".join(words for words, found in (("events that weren't over", loose["pending"]), ("a share sale that changes older figures", loose["sale"]), ("facts that rest on news", [*loose["original"], *loose["figures"]])) if found))
 
 
 def _waiting(ctx: "Context") -> list[Question]:

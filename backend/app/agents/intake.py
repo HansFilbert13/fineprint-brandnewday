@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..schemas import Case, Question
-from ..settings import checklist, config
+from ..rules.engine import about_a_loan
+from ..schemas import Case, Document, Question
+from ..settings import config
 from ..tools import call_tool
-from ..tools.records import adopt_match
+from ..tools.records import adopt_match, plan_rules
 from .common import as_json, case_facts, prompt
 from .models import ModelFailed, run_agent
 from .scope import hkex_code, in_scope
@@ -26,28 +27,29 @@ ASSUMPTIONS = {
 }
 
 
-def stated_assumptions(case: Case) -> list[str]:
+NO_LOAN = "No loan was requested, so this covers the borrower only. Questions about a loan's purpose, security and approval are left out (A2.3)."
+
+
+def stated_assumptions(case: Case, documents: list[Document] | None = None) -> list[str]:
     """One sentence for every unknown answer, written by code so none is missed."""
+    if case.goal == "lender" and not about_a_loan(case, documents or []):
+        return [NO_LOAN, *([ASSUMPTIONS["lender"]["ratio_limits"]] if not case.intake.ratio_limits else [])]
     return [text for name, text in ASSUMPTIONS[case.goal].items() if getattr(case.intake, name) in (None, [], {})]
 
 
 def run_intake(ctx: "Context") -> str:
-    """Returns the next stage: intake (waiting for an answer), awaiting_approval or out_of_scope."""
+    """Returns the next stage: awaiting_approval or out_of_scope. An unknown answer becomes a stated assumption, so nobody is asked."""
     case = ctx.case
     ctx.say("intake", f"Looking up {case.company.legal_name}")
-    ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*stated_assumptions(case), *case.assumptions])))
-    questions = checklist(case.goal)
+    ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*stated_assumptions(case, ctx.store.documents(ctx.case_id)), *case.assumptions])))
+    questions = plan_rules(ctx)
     files = [{"document_id": document.id, "title": document.title, "type": document.document_type, "pages": document.page_count} for document in ctx.store.documents(ctx.case_id)]
     user = as_json({**case_facts(ctx), "uploaded_files": files, "checklist": [{"id": rule["id"], "text": rule["text"], "critical": rule["critical"]} for rule in questions]})
-    done = lambda: bool(ctx.inbox.get("plan_saved")) or ctx.case.pending_question is not None  # noqa: E731
+    done = lambda: bool(ctx.inbox.get("plan_saved"))  # noqa: E731
     try:
         run_agent(ctx, "intake", "research", prompt("intake"), user, steps=config()["limits"]["intake_steps"], finished=done, unfinished=lambda: "The plan isn't saved yet. Call save_plan with every checklist question.")
     except ModelFailed as error:
         ctx.say("intake", f"{error}. The standard checklist is used")
-    case = ctx.case
-    if case.pending_question is not None:
-        ctx.say("intake", case.pending_question["question"])
-        return "intake"
     if not ctx.inbox.get("plan_saved"):
         _standard_plan(ctx)
     return _scope(ctx)
@@ -62,7 +64,7 @@ def _standard_plan(ctx: "Context") -> None:
     if case.company_matches:
         match = next((company for company in case.company_matches if in_scope(company)), case.company_matches[0])
         adopt_match(ctx, match)
-    ctx.store.set_questions(ctx.case_id, [Question(id=rule["id"], text=rule["text"], order=index, researcher=rule["researcher"], critical=rule["critical"]) for index, rule in enumerate(checklist(case.goal))])
+    ctx.store.set_questions(ctx.case_id, [Question(id=rule["id"], text=rule["text"], order=index, researcher=rule["researcher"], critical=rule["critical"]) for index, rule in enumerate(plan_rules(ctx))])
 
 
 def _scope(ctx: "Context") -> str:

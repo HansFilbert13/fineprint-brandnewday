@@ -18,8 +18,8 @@ Level = Literal["healthy", "warning", "high"]
 Researcher = Literal["financial", "legal", "business", "goal"]
 QuestionStatus = Literal["open", "verified", "single_source", "conflicting", "not_found", "no_access"]
 Stage = Literal[
-    "intake", "awaiting_approval", "researching", "cross_checking", "calculating", "deciding", "needs_person",
-    "writing", "verifying", "awaiting_review", "reviewed", "out_of_scope", "stopped", "failed",
+    "intake", "awaiting_approval", "researching", "cross_checking", "calculating", "deciding",
+    "writing", "verifying", "finished", "out_of_scope", "stopped", "failed",
 ]
 CitationResult = Literal["supported", "partly_supported", "unsupported"]
 SectionKey = Literal["decision_summary", "company_snapshot", "analysis", "contradictions", "risks_and_changes",
@@ -161,7 +161,6 @@ class Case(Strict):
     stage: Stage = "intake"
     stage_reason: str | None = None
     company_matches: list[Company] = Field(default_factory=list)
-    pending_question: dict[str, Any] | None = None
 
 
 class Question(Strict):
@@ -342,7 +341,8 @@ class Decision(Strict):
     final_draft_verdict: str | None = None
     confidence: Literal["high", "medium", "low"] | None = None
     confidence_reason: str | None = None
-    decided_by: Literal["agent", "person"] | None = None
+    decided_by: Literal["agent", "rules"] | None = None  # rules: no decision run was usable
+    settled_because: str | None = None  # Why the three runs didn't simply agree, and what code did
     problems: list[str] = Field(default_factory=list)
 
 
@@ -383,25 +383,5 @@ class Report(Strict):
     case_id: str
     version: int = Field(ge=1)
     language: Literal["en"] = "en"
-    state: Literal["draft", "reviewed"] = "draft"
+    state: Literal["writing", "finished"] = "writing"
     sections: list[Section] = Field(default_factory=list)
-
-
-class Review(Strict):
-    id: str
-    target_type: Literal["finding", "sentence", "verdict", "conflict", "claim", "action"]
-    target_id: str
-    action: Literal["accept", "edit", "reject", "override"]
-    before: Any = None
-    after: Any = None
-    reason: str | None = None
-    reviewer: str
-    time: datetime
-
-    @model_validator(mode="after")
-    def _override_has_a_reason(self) -> "Review":
-        if self.action == "override" and not (self.reason or "").strip():
-            raise ValueError("an override always needs a reason")
-        if self.action in ("edit", "override") and self.after is None:
-            raise ValueError("an edit or override needs the new value")
-        return self

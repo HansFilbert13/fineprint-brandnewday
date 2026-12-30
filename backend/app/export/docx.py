@@ -28,18 +28,17 @@ def make_docx(content: Content) -> bytes:
     normal.font.name, normal.font.size = "Calibri", Pt(10)
     normal.element.rPr.rFonts.set(qn("w:eastAsia"), "PMingLiU")  # So Chinese quotes show in Word
 
-    if content.mark:
-        line = page.header.paragraphs[0]
-        line.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        run = line.add_run(content.mark)
-        run.bold, run.font.color.rgb = True, RGBColor(0xB4, 0x23, 0x18)
+    line = page.header.paragraphs[0]
+    line.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    run = line.add_run(content.note)
+    run.font.size, run.font.color.rgb = Pt(8), RGBColor(0xB4, 0x23, 0x18)
     page.footer.paragraphs[0].add_run(content.footer).font.size = Pt(8)
     document.core_properties.title, document.core_properties.author = _clean(f"{content.company}: {content.title}"), "Goal-Based Due Diligence Agent"
-    document.core_properties.subject = content.mark or "Reviewed"
+    document.core_properties.subject = content.note
 
     document.add_heading(_clean(content.company), 0)
     document.add_paragraph(content.title)
-    document.add_heading(f"Draft verdict: {content.verdict}", 1)
+    document.add_heading(f"Verdict: {content.verdict}", 1)
     for name, value in content.facts:
         line = document.add_paragraph()
         line.add_run(f"{name}: ").bold = True

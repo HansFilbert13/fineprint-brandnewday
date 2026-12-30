@@ -6,7 +6,7 @@ import re
 from datetime import date, timedelta
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Literal
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from pydantic import Field
 
@@ -257,11 +257,34 @@ def fetch_page(ctx: "Context", agent: str, args: FetchPage) -> dict[str, Any]:
     published = published_date(page.content) or (hit.published if hit else None)
     pages = html_pages(page.content)
     text = "\n".join(item.text for item in pages)
+    links = page_links(page.content, page.url) if trusted else []
     if not text.strip():
         raise ToolProblem("This page has no readable text")
     if kind == "regulator_record" or kind == "company_announcement":
-        return _store_web(ctx, page.url, title, text[:300], published, [item.text for item in pages[:12]])
-    return _store_web(ctx, page.url, title, _extract(text, args.about, company.legal_name), published, None)
+        answer = _store_web(ctx, page.url, title, text[:300], published, [item.text for item in pages[:12]])
+    else:
+        answer = _store_web(ctx, page.url, title, _extract(text, args.about, company.legal_name), published, None)
+    return {**answer, "links_on_this_page": links} if links else answer
+
+
+_LINKED = re.compile(r"report|result|announce|filing|disclosure|investor|circular|公告|[报報]告|[业業][绩績]|披露|投[资資]者", re.I)
+
+
+def page_links(content: bytes, address: str) -> list[dict[str, str]]:
+    """Links to reports and announcements on the company's own page, so they can be opened without a web search. Only links to the same site."""
+    from bs4 import BeautifulSoup
+
+    home = ".".join((urlsplit(address).hostname or "").split(".")[-2:])
+    own = (urlsplit(address).hostname or "").removeprefix("www.")
+    found: dict[str, str] = {}
+    for link in BeautifulSoup(content, "html.parser").find_all("a", href=True):
+        target, words = urljoin(address, link["href"]), " ".join(link.get_text(" ").split())
+        host = (urlsplit(target).hostname or "").removeprefix("www.")
+        same = host == own or host.endswith(f".{own}") or (len(home.split(".")[0]) > 3 and host.endswith(f".{home}"))
+        if same and urlsplit(target).scheme in ("http", "https") and target.split("#")[0] != address and _LINKED.search(f"{words} {urlsplit(target).path}") and not blocked_site(target):
+            found.setdefault(target.split("#")[0], words[:120] or urlsplit(target).path.rsplit("/", 1)[-1])
+    ranked = sorted(found.items(), key=lambda item: not item[0].lower().endswith(".pdf"))
+    return [{"title": title, "url": target} for target, title in ranked[:25]]
 
 
 def _extract(text: str, about: str, company: str) -> str:

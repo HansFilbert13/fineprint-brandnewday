@@ -54,7 +54,9 @@ class ScriptedModels:
         return getattr(self, play)(ctx, agent, messages, turn)
 
     def structured(self, ctx, agent, role, messages, answer):
-        """The event checker. A passage that says "in compliance" or "could" isn't an event."""
+        """The event checker. A passage that says "in compliance" or "could" isn't an event. The passage checker agrees with everything."""
+        if "shown" in answer.model_fields:
+            return answer(shown="all")
         passage = json.loads(messages[1]["content"])["quote"].lower()
         happened = not any(word in passage for word in ("in compliance", "could", "no breach"))
         return answer(happened=happened, about_this_company=True, reason="Read the passage")

@@ -63,7 +63,8 @@ key_figures:
   lender:
     ordinary: [[adjusted_ebitda, operating_profit, bank_receipts_6m], [cash_tax, income_tax_expense, bank_receipts_6m], [maintenance_capex, depreciation_amortisation, bank_receipts_6m], [interest_expense], [short_term_debt, short_term_borrowings, principal_due_12m],
                [cash_unrestricted], [capital_spending, capex_next_12m, bank_receipts_6m], [operating_cash_flow, bank_receipts_6m]]
-    bank: [[cet1_ratio], [cet1_requirement, cet1_minimum], [cet1_requirement, capital_buffers], [bad_loan_ratio, bad_loans], [net_profit], [latest_quarter_profit], [deposits_change_quarter, deposits_prior_quarter]]
+    bank: [[cet1_ratio], [cet1_requirement, cet1_minimum], [cet1_requirement, capital_buffers], [bad_loan_ratio, bad_loans], [net_profit], [latest_quarter_profit], [deposits_change_quarter, deposits_prior_quarter],
+           [lcr], [nsfr], [cost_to_income], [return_on_equity], [bonds_at_cost_fair_value, unrealised_bond_losses]]
     insurer: [[solvency_ratio, solvency_capital_base]]
   equity:
     ordinary: [[revenue], [net_profit], [operating_cash_flow]]
@@ -88,7 +89,8 @@ official_hosts: [sec.gov, sfc.hk, hkma.gov.hk, gov.hk, judiciary.hk, cr.gov.hk, 
 labels:
   review_status: "Draft levels, not yet reviewed"
   verdict: "Draft recommendation. Not advice. A person decides."
-  export_draft: "DRAFT — Not yet reviewed"
+  export_note: "AI-generated report. Not reviewed by a person"  # At the top of every exported page
+  borrower_only: "covers the borrower only, not a specific loan"  # Beside a lender's decision if no loan was requested
 
 # ---------------------------------------------------------------- warning levels (A3.3, A4.3, A4.9, A5.2)
 # better: which direction is healthy. A value exactly on a limit takes the better level (A2.1 #12).
@@ -254,6 +256,19 @@ equity:
 bank: {hong_kong_cet1_requirement: 0.075, liquidity_maintenance_minimum: 0.25, core_funding_minimum: 0.75, dividend_cut_at_least: 0.50, lowest_requirement_with_buffers: 0.07}  # 4.5% minimum + 2.5% conservation buffer (A4.9). Less than that is a minimum without its buffers
 # Hong Kong Base Rate (A1.3). Refresh it on the first of each month and before every demo (A14). For reference: no ratio uses it.
 market: {base_rate: 0.045, checked_on: 2026-12-30}
+
+# K6 and N3 need a cost of equity: risk-free rate + beta x equity risk premium (A4.5). There is no free source for beta. If beta isn't stored, the gap
+# is shown as an ESTIMATE with a beta of 1. An estimate never counts as a finding. Not a rule of the finance reference, so a reviewer should confirm it.
+# Refresh the risk-free rates each month, and the premiums each January. Older values than valid_days are not used.
+cost_of_equity_estimate:
+  valid_days: 100
+  beta: 1
+  RMB: {risk_free_rate: 0.015, checked_on: 2026-12-22, rate_source: "China 10-year government bond, about 1.5% (CNBC, 22 December 2026)", equity_risk_premium: 0.0514, premium_source: "Damodaran, January 2026, China"}
+  HKD: {risk_free_rate: 0.0507, checked_on: 2026-12-29, rate_source: "US 10-year Treasury (US Treasury, 29 December 2026)", equity_risk_premium: 0.0501, premium_source: "Damodaran, January 2026, Hong Kong"}
+# Rules that the project uses although a reviewer still has to confirm them. The report says so beside the ratio.
+awaiting_confirmation:
+  K7: "The test of the latest quarter is fix 63 of rule version 6. Dixon approved it, and Hans still has to confirm it"
+  L18: "This ratio is fix 65 of rule version 6. Dixon approved it, and Hans still has to confirm it"
 
 # ---------------------------------------------------------------- cross-check (A2.1, TECH_SPEC 7.4)
 # debt_parts_tolerance: parts of debt that add up to less than the stated total by more than this are incomplete.

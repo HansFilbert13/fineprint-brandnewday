@@ -1,6 +1,7 @@
-"""What an export shows, once for both formats. The draft mark stays until a person finishes the review."""
+"""What an export shows, once for both formats. Every page says that no person has reviewed it."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -34,7 +35,7 @@ class Block:
 class Content:
     title: str
     company: str
-    mark: str | None  # The draft mark, or None once reviewed
+    note: str  # At the top of every page
     footer: str
     verdict: str
     facts: list[tuple[str, str]]
@@ -48,9 +49,8 @@ def short(text: str, most: int) -> str:
 
 def build(data: "ReportView") -> Content:
     case, report, verdict, labels = data.case, data.report, data.verdict, config()["labels"]
-    reviewed = report.state == "reviewed"
-    rejected = {review.target_id for review in data.reviews if review.action == "reject"} - {review.target_id for review in data.reviews if review.action in ("accept", "edit")}
     numbers = {fact.id: f"{fact.document_title}, page {fact.page_number}, tier {fact.tier}" for fact in data.facts}
+    tiers = {fact.id: fact.tier for fact in data.facts}
     codes = {ratio.id: ratio.code for ratio in data.ratios}
 
     def note(sentence: Sentence) -> str:
@@ -60,19 +60,23 @@ def build(data: "ReportView") -> Content:
         used = list(dict.fromkeys(codes[item] for item in sentence.ratio_ids if item in codes))
         parts = ([f"Ratios: {', '.join(used)}"] if used else []) + cited[:3] + ([f"and {len(cited) - 3} more"] if len(cited) > 3 else []) + (["Conflict on record"] if sentence.conflict_ids else [])
         flag = {"unsupported": "NOT SUPPORTED by its source. ", "partly_supported": "Only partly supported. "}.get(sentence.citation_result or "", "")
-        edited = "Edited by a reviewer. " if (sentence.citation_reason or "").startswith("Edited by") else ""
-        return f"{flag}{edited}Source: {'; '.join(parts) or 'see section 8'}"
+        outside = [tiers[item] for item in sentence.fact_ids if item in tiers]
+        news = "Outside report only, not confirmed by an official source. " if outside and not used and all(tier in ("C", "D") for tier in outside) else ""
+        return f"{flag}{news}Source: {'; '.join(parts) or 'see section 8'}"
 
     blocks = []
     for section in report.sections:
         block = Block(TITLES[section.key])
         if section.key not in ("coverage", "sources"):
-            block.paragraphs = [(sentence.text, note(sentence)) for sentence in section.sentences if sentence.id not in rejected]
+            block.paragraphs = [(sentence.text, note(sentence)) for sentence in section.sentences ]
         if section.key == "analysis":
             shown = [ratio for ratio in data.ratios if ratio.family or ratio.sets_level]
+            dated = any(ratio.period and re.fullmatch(r"\d{4}-\d{2}-\d{2}", ratio.period) for ratio in shown)
             rows = [[ratio.code, f"{ratio.name}{'' if ratio.variant == 'main' else f' ({ratio.variant})'}", ratio.display + (" (estimate)" if ratio.estimate else ""), (ratio.level or "–").capitalize() + (" (capped)" if ratio.capped else ""),
-                     (ratio.sector_level or "–").capitalize(), ratio.formula] for ratio in shown if ratio.case_name == "base" and ratio.result != "not_found"]
-            block.tables.append((f"Ratios. {labels['review_status']}", Table(["ID", "Ratio", "Value", "Level", "Sector level", "Formula"], rows, [5, 20, 14, 12, 11, 38])))
+                     (ratio.period or "–") if dated else (ratio.sector_level or "–").capitalize(), ratio.formula] for ratio in shown if ratio.case_name == "base" and ratio.result != "not_found"]
+            block.tables.append((f"Ratios. {labels['review_status']}", Table(["ID", "Ratio", "Value", "Level", "As at" if dated else "Sector level", "Formula"], rows, [5, 24, 13, 11, 12, 35] if dated else [5, 20, 14, 12, 11, 38])))
+            if dated and (notes := [[ratio.code, ". ".join(ratio.notes) + "."] for ratio in shown if ratio.notes and ratio.case_name == "base" and ratio.variant == "main" and ratio.result != "not_found"]):
+                block.tables.append(("Notes on the ratios", Table(["ID", "Note"], notes, [6, 94])))
             stress = [[code, *(next((ratio.display for ratio in data.ratios if (ratio.code, ratio.case_name, ratio.variant) == (code, name, "main")), "–") for name in ("base", "downside", "severe"))] for code in ("L1", "L16", "L17")]
             if any(row[2] != "–" for row in stress):
                 block.tables.append(("Stress test", Table(["ID", "Base", "Downside", "Severe"], stress, [10, 30, 30, 30])))
@@ -86,12 +90,13 @@ def build(data: "ReportView") -> Content:
                 rows.append([(conflict.severity or "None").capitalize(), passages[0] if passages else "", "\n".join(passages[1:]), conflict.likely_explanation, conflict.settling_action])
             block.tables.append(("Both passages side by side", Table(["Severity", "First passage", "Second passage", "Likely explanation", "What would settle it"], rows, [9, 26, 26, 21, 18])))
         if section.key == "actions" and section.actions:
-            rows = [[action.what, action.why, action.owner, action.when] for index, action in enumerate(section.actions) if f"actions:{index}" not in rejected]
+            rows = [[action.what, action.why, action.owner, action.when] for action in section.actions]
             block.tables.append(("", Table(["What to do", "Why", "Who", "When"], rows, [40, 28, 16, 16])))
         if section.key == "coverage":
             asked = {question.id: short("; ".join(gap.request for gap in data.gaps if gap.question_id == question.id), 700) for question in data.coverage}
             block.tables.append(("", Table(["ID", "Question", "Status", "What to ask for"], [[question.id + (" *" if question.critical else ""), question.text, _STATUS[question.status], asked[question.id] or "–"] for question in data.coverage], [9, 42, 13, 36])))
             block.paragraphs.append(("* Critical questions decide the confidence.", ""))
+            block.paragraphs += [(sentence.text, "") for sentence in section.sentences if sentence.text.startswith("Left out:")]
         if section.key == "sources":
             used = {fact.document_id for fact in data.facts}
             pages = {document_id: sorted({fact.page_number for fact in data.facts if fact.document_id == document_id}) for document_id in used}
@@ -101,11 +106,6 @@ def build(data: "ReportView") -> Content:
     if data.claims:
         rows = [[claim.label.capitalize(), claim.text, claim.reason or "–"] for claim in data.claims]
         blocks[2].tables.append(("Claims tested", Table(["Result", "Claim", "Reason"], rows, [14, 48, 38])))
-    changes = [[f"{review.time:%Y-%m-%d %H:%M}", review.reviewer, f"{review.action} {review.target_type}", short(str(review.before if review.before is not None else "–"), 160), short(str(review.after if review.after is not None else "–"), 160), review.reason or "–"] for review in data.reviews]
-    if changes:
-        blocks.append(Block("Review record", tables=[("", Table(["Time (UTC)", "Reviewer", "Action", "Before", "After", "Reason"], changes, [14, 12, 14, 21, 21, 18]))]))
-    finished = next((review for review in reversed(data.reviews) if review.reason == "Review finished"), None)
     facts = [("Company", f"{case.company.legal_name}{f' ({case.company.stock_code})' if case.company.stock_code else ''}"), ("Goal", GOALS[case.goal]), ("Cut-off date", str(case.as_of_date)), ("Confidence", f"{verdict.confidence.capitalize()}. {verdict.confidence_reason}"),
-             ("Rule used", verdict.rule_used), ("Decided by", "A person" if verdict.decided_by == "person" else "The Decision agent, inside coded limits"), ("Report", f"Version {report.version}, {'reviewed' if reviewed else 'draft'}"),
-             *([("Reviewed by", f"{finished.reviewer}, {finished.time:%Y-%m-%d %H:%M} UTC")] if reviewed and finished else [])]
-    return Content(title=GOALS[case.goal], company=case.company.legal_name, mark=None if reviewed else labels["export_draft"], footer=f"{labels['verdict']} {labels['review_status']}.", verdict=f"{verdict.label} ({verdict.step})", facts=facts, blocks=blocks)
+             ("Rule used", verdict.rule_used), ("Decided by", "The decision table alone" if verdict.decided_by == "rules" else "The Decision agent, inside coded limits"), *([("How it was settled", verdict.settled_because)] if verdict.settled_because else []), ("Report", f"Version {report.version}")]
+    return Content(title=GOALS[case.goal], company=case.company.legal_name, note=labels["export_note"], footer=f"{labels['verdict']} {labels['review_status']}.", verdict=f"{verdict.headline} ({verdict.step})", facts=facts, blocks=blocks)

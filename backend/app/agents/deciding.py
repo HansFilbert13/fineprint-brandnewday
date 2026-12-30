@@ -6,10 +6,11 @@ from typing import TYPE_CHECKING, Any
 
 from ..data.store import OwnerStore, new_id
 from ..rules.engine import Evidence, Results, run_rules
-from ..rules.verdict import RANKED, Allowed, VerdictInputs, apply_judgements, best_verdict, check_decision, label, missing_information, more_cautious, rank, step, strictest
+from ..rules.verdict import RANKED, Allowed, VerdictInputs, apply_judgements, best_verdict, check_decision, label, missing_information, more_cautious, step, strictest
 from ..schemas import Decision, Finding
 from ..settings import config
 from ..tools.records import describe_fact, page_sources
+from .checking import outdone
 from .common import as_json, case_facts, prompt
 from .models import ModelFailed, run_agent
 
@@ -40,10 +41,12 @@ def run_calculation(ctx: "Context") -> Results:
 def _brief(ctx: "Context", inputs: VerdictInputs, allowed: Allowed, findings: list[Finding]) -> dict[str, Any]:
     ratios, sources = ctx.store.ratios(ctx.case_id), page_sources(ctx)
     facts = ctx.store.facts(ctx.case_id)
+    weaker = outdone(facts, sources)
+    facts = [fact for fact in facts if fact.id not in weaker]
     shown = [ratio for ratio in ratios if ratio.result != "not_found"]
     return {**case_facts(ctx), "allowed_verdicts_most_positive_first": RANKED[inputs.goal], "best_verdict_allowed": allowed.verdict, "missing_information": allowed.missing_information, "rule_used": allowed.row, "rule_reasons": allowed.reasons, "conditions": allowed.conditions,
             "confidence": f"{inputs.confidence}: {inputs.confidence_reason}", "findings": [finding.model_dump(include={"id", "code", "family", "severity", "confirmed", "can_lower", "summary"}) for finding in findings],
-            "ratios": [{name: value for name, value in {"code": ratio.code, "case": ratio.case_name, "variant": ratio.variant, "value": ratio.display, "level": ratio.level, "sector_level": ratio.sector_level, "estimate": ratio.estimate or None, "notes": ratio.notes or None}.items() if value is not None} for ratio in shown],
+            "ratios": [{name: value for name, value in {"code": ratio.code, "case": ratio.case_name, "variant": ratio.variant, "value": ratio.display, "level": ratio.level, "as_at": ratio.period, "sector_level": ratio.sector_level, "estimate": ratio.estimate or None, "notes": ratio.notes or None}.items() if value is not None} for ratio in shown],
             "not_found": sorted({ratio.code for ratio in ratios if ratio.result == "not_found" and ratio.case_name == "base"}),
             "open_conflicts": [conflict.model_dump(include={"id", "question_id", "type", "likely_explanation", "settling_action", "severity"}) for conflict in ctx.store.conflicts(ctx.case_id) if conflict.state == "open"],
             "gaps": [{"question_id": gap.question_id, "item": gap.item, "reason": gap.reason} for gap in ctx.store.gaps(ctx.case_id)][:40],
@@ -69,7 +72,7 @@ def decide_once(ctx: "Context", number: int, inputs: VerdictInputs, findings: li
 
 
 def run_decision(ctx: "Context", inputs: VerdictInputs) -> str:
-    """Three separate runs on the same facts. Returns writing, or needs_person for a split, unclear or refused result."""
+    """Three separate runs on the same facts. A split, unclear or refused result is settled by code, on the cautious side."""
     findings = [finding.model_copy(update={"severity_after": finding.severity}) for finding in ctx.store.findings(ctx.case_id)]
     allowed = best_verdict(inputs, findings)
     ctx.store.clear_decisions(ctx.case_id)
@@ -81,56 +84,45 @@ def run_decision(ctx: "Context", inputs: VerdictInputs) -> str:
     for run in runs:
         if run is not None:
             ctx.store.add_decision(ctx.case_id, run.model_copy(update={"best_verdict_allowed": allowed.verdict, "rule_used": allowed.row}))
-    reason = person_needed(runs, findings)
-    if reason:
-        ctx.say("decision", f"A person needs to decide. {reason}")
-        ctx.inbox["needs_person"] = reason
-        return "needs_person"
-
-    judgements = strictest(runs)
+    settled = why_settled(runs, findings)
+    sound = [run for run in runs if run is not None and not run.problems]
+    judgements = strictest(sound)
     after = apply_judgements(findings, judgements)
     final_allowed = best_verdict(inputs, after)
-    verdict = more_cautious(inputs.goal, runs[0].verdict, final_allowed.verdict)
+    # The most cautious of the usable runs, and never more positive than the rules allow. Without a usable run, the rules decide alone.
+    verdict = final_allowed.verdict
+    for run in sound:
+        verdict = more_cautious(inputs.goal, verdict, run.verdict)
+    base = next((run for run in sound if run.verdict == verdict), sound[0] if sound else Decision(id="none", run_number=1, judgements=[], verdict=verdict, reasons_for=[], reasons_against=final_allowed.reasons, would_change_verdict=[]))
     ctx.store.save_results(ctx.case_id, ctx.store.ratios(ctx.case_id), after)
-    final = runs[0].model_copy(update={"id": new_id("dec"), "run_number": count + 1, "judgements": judgements, "verdict": verdict, "best_verdict_allowed": final_allowed.verdict, "rule_used": final_allowed.row, "final_draft_verdict": verdict,
-                                       "missing_information": missing_information(inputs.goal, verdict, final_allowed),                                       "confidence": inputs.confidence, "confidence_reason": inputs.confidence_reason, "decided_by": "agent", "problems": []})
+    final = base.model_copy(update={"id": new_id("dec"), "run_number": count + 1, "judgements": judgements, "verdict": verdict, "best_verdict_allowed": final_allowed.verdict, "rule_used": final_allowed.row, "final_draft_verdict": verdict,
+                                    "missing_information": missing_information(inputs.goal, verdict, final_allowed), "confidence": inputs.confidence, "confidence_reason": inputs.confidence_reason, "decided_by": "agent" if sound else "rules", "settled_because": settled, "problems": []})
     ctx.store.add_decision(ctx.case_id, final)
+    if settled:
+        ctx.say("decision", settled)
     ctx.say("decision", f"Draft verdict: {label(inputs.goal, verdict)}")
     return "writing"
 
 
-def person_needed(runs: list[Decision | None], findings: list[Finding]) -> str | None:
-    if any(run is None for run in runs):
-        return "The Decision agent didn't give a usable answer."
-    if broken := [run for run in runs if run.problems]:
-        return f"A decision still broke a rule after one retry: {broken[0].problems[0]}."
-    verdicts = {run.verdict for run in runs}
-    if len(verdicts) > 1:
-        return f"The {len(runs)} runs gave different verdicts: {', '.join(sorted(verdicts))}."
+def why_settled(runs: list[Decision | None], findings: list[Finding]) -> str | None:
+    """Why the runs didn't simply agree, and what code did about it. The run never stops for a person here: the report shows this instead."""
+    sound = [run for run in runs if run is not None and not run.problems]
+    if not sound:
+        return "No decision run gave a usable answer, so the decision table set the verdict alone."
+    notes = []
+    if verdicts := {run.verdict for run in sound} if len({run.verdict for run in sound}) > 1 else None:
+        notes.append(f"The decision runs disagreed ({', '.join(sorted(word.replace('_', ' ') for word in verdicts))}), so the most cautious verdict was used.")
+    if len(sound) < len(runs):
+        notes.append(f"{len(runs) - len(sound)} of {len(runs)} decision runs couldn't be used, because it gave no answer or broke a rule.")
     serious = {finding.id: finding for finding in findings if finding.severity in ("critical", "high")}
-    for run in runs:
-        for judgement in run.judgements:
-            if judgement.answer == "unclear" and judgement.finding_id in serious:
-                return f"The evidence is unclear for: {serious[judgement.finding_id].summary}"
-    return None
-
-
-def person_decides(store: OwnerStore, case_id: str, inputs: VerdictInputs, verdict: str, reason: str) -> Decision:
-    """A person settles a split or unclear result. They can go beyond the coded limit, and the record says so."""
-    findings = store.findings(case_id)
-    allowed = best_verdict(inputs, findings)
-    runs = [run for run in store.decisions(case_id) if run.final_draft_verdict is None]
-    beyond = rank(inputs.goal, verdict) < rank(inputs.goal, allowed.verdict)
-    base = next((run for run in runs if run.verdict == verdict), runs[0] if runs else None)
-    return store.add_decision(case_id, Decision(
-        id=new_id("dec"), run_number=len(runs) + 1, judgements=base.judgements if base else [], verdict=verdict, reasons_for=base.reasons_for if base else [], reasons_against=base.reasons_against if base else [],
-        would_change_verdict=base.would_change_verdict if base else [], best_verdict_allowed=allowed.verdict, rule_used=allowed.row, final_draft_verdict=verdict, missing_information=missing_information(inputs.goal, verdict, allowed),
-        confidence=inputs.confidence, confidence_reason=inputs.confidence_reason, decided_by="person",
-        problems=[f"A person chose this. Reason: {reason}", *(["It is more positive than the best verdict allowed by the rules"] if beyond else [])]))
+    unclear = {judgement.finding_id for run in sound for judgement in run.judgements if judgement.answer == "unclear" and judgement.finding_id in serious}
+    if unclear:
+        notes.append(f"The evidence was unclear for: {'; '.join(serious[name].summary.rstrip('.') for name in sorted(unclear))}. It counts in full.")
+    return " ".join(notes) or None
 
 
 def final_decision(store: OwnerStore, case_id: str) -> Decision | None:
     return next((decision for decision in reversed(store.decisions(case_id)) if decision.final_draft_verdict), None)
 
 
-__all__ = ["final_decision", "gather", "label", "person_decides", "run_calculation", "run_decision", "step"]
+__all__ = ["final_decision", "gather", "label", "run_calculation", "run_decision", "step"]

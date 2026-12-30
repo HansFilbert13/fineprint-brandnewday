@@ -56,7 +56,7 @@ class Jobs:
     def resume_all(self, owner: Owner) -> None:
         """After a restart the key is only available again at login, so interrupted runs continue then."""
         for case in owner.store.list_cases():
-            waiting = case.stage == "intake" and (case.pending_question or owner.store.latest_run(case.id) is None)
+            waiting = case.stage == "intake" and owner.store.latest_run(case.id) is None
             if case.stage in RUNNING and not waiting:
                 self.start(owner, case.id)
 

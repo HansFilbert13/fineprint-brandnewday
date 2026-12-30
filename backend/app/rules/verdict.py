@@ -286,6 +286,11 @@ def label(goal: str, verdict: str) -> str:
     return config()["decision_labels"][goal][verdict]
 
 
+def headline(goal: str, verdict: str, *, loan_request: bool) -> str:
+    """The decision as a reader should see it. Without a loan request, "Lend" alone reads like a loan was approved."""
+    return label(goal, verdict) if goal != "lender" or loan_request else f"{label(goal, verdict)}: {config()['labels']['borrower_only']}"
+
+
 def step(goal: str, verdict: str, missing: bool = False) -> str:
     """The step of A2.4 behind a decision. A Hold for missing information isn't the same step as "Watch"."""
     return config()["step_if_information_is_missing"][goal] if missing else config()["steps"][goal][verdict]

@@ -121,6 +121,7 @@ class History:
     schedule: dict[int, Fig] = field(default_factory=dict)  # Principal due in year 2, 3… after the balance sheet date
     chosen: dict[tuple[str, str], str] = field(default_factory=dict)  # (item, period label) -> fact ID
     notes: list[str] = field(default_factory=list)
+    dates: dict[str, date] = field(default_factory=dict)  # item -> the date of the figure used in `current`
 
     @property
     def before(self) -> Figures | None:
@@ -297,12 +298,59 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
     _debt_schedule(history, yearly_debt, currency, start)
     _latest_quarter(history, usable, choose)
     _runway_figures(history, usable, choose)
+    _newest_at_a_date(history, usable, choose)
+    _part_years(history, usable)
+    ends_of = {fact.id: fact.period_end for fact in usable}
+    history.dates = {item: ends_of[fig.facts[0]] for item, fig in history.current.values.items() if fig.facts and ends_of.get(fig.facts[0])}
     return history
+
+
+# Regulatory ratios and the figures behind them stand at one date, so the newest one counts, not the one in the last full-year accounts.
+# In a live run on ICBC the table showed December 2025 although September 2026 was stored.
+_NEWEST = (("cet1_ratio",), ("cet1_capital",), ("cet1_requirement",), ("cet1_minimum",), ("capital_buffers",), ("lcr",), ("nsfr",), ("bad_loan_ratio",), ("bad_loans", "total_loans"), ("solvency_ratio",),
+           ("solvency_capital_base", "solvency_prescribed_capital"), ("bonds_at_cost_book_value", "bonds_at_cost_fair_value"))
+
+
+def percent(value: Decimal) -> str:
+    return f"{(value * HUNDRED).normalize():f}%"
+
+
+def _newest_at_a_date(history: History, usable: list[Fact], choose) -> None:
+    values, ends = history.current.values, {fact.id: fact.period_end for fact in usable}
+    for items in _NEWEST:
+        held = [{fact.period_end for fact in usable if fact.item == item and fact.period_end} for item in items]
+        if not (shared := set.intersection(*held)):
+            continue
+        newest = max(shared)
+        for item in items:
+            old = values.get(item)
+            old_date = ends.get(old.facts[0]) if old and old.facts else None
+            if old_date and old_date >= newest and len(items) == 1:
+                continue
+            found = choose(item, [fact for fact in usable if fact.item == item and fact.period_end == newest], "newest")
+            if found:
+                earlier = f". It was {percent(old.value)} at {old_date}" if old and old_date and old_date < newest and old.value < 10 else ""
+                values[item] = found.noted(f"At {newest}{earlier}") if len(items) == 1 else found
+    # The stated ratio is used first, unless the parts it is made of are newer.
+    stated, parts = values.get("bad_loan_ratio"), values.get("bad_loans")
+    if stated and parts and stated.facts and parts.facts and "total_loans" in values and (ends.get(parts.facts[0]) or date.min) > (ends.get(stated.facts[0]) or date.min):
+        del values["bad_loan_ratio"]
+
+
+def _part_years(history: History, usable: list[Fact]) -> None:
+    """A ratio over a period is compared for full years. A newer part-year figure is shown beside it."""
+    for item in ("cost_to_income", "return_on_equity"):
+        held = history.current.values.get(item)
+        used = next((fact for fact in usable if held and held.facts and fact.id == held.facts[0]), None)
+        newer = [fact for fact in usable if fact.item == item and used and used.period_end and fact.period_end and fact.period_end > used.period_end and not _is_year(fact)]
+        if newer:
+            latest = max(newer, key=lambda fact: fact.period_end)
+            history.current.values[item] = held.noted(f"For the year to {used.period_end}. It was {percent(fact_amount(latest))} for the part-year to {latest.period_end}, which isn't compared with a full year")
 
 
 # Facts about an offer, a loan or a line, not balance sheet lines. A later date is fine, and is noted.
 _ANY_DATE = {"deposits", "uninsured_deposits", "undrawn_committed_lines", "undrawn_lines_unconfirmed", "funds_raised_after_year_end", "new_loan_amount", "collateral_value", "prior_ranking_debt", "pre_money_valuation", "new_investment", "fixed_commitments",
-             "unrealised_bond_losses", "cash_balance", "client_money", "customer_prepayments"}
+             "unrealised_bond_losses", "cet1_capital_raised_after", "cash_balance", "client_money", "customer_prepayments"}
 # Dated in the year after the accounts, so they never say which year the accounts are for.
 _LOOKS_AHEAD = {"capex_next_12m", "principal_due_12m"}
 # A bank's latest quarter, which is never part of a full year's figures.

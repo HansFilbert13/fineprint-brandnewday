@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Any, Iterable
 
 from ..schemas import Case, Claim, Conflict, Document, Fact, Finding, Question, Ratio
 from ..settings import config
@@ -63,6 +63,13 @@ def is_listed(case: Case) -> bool:
 
 def has_loan_request(case: Case) -> bool:
     return case.goal == "lender" and case.intake.amount is not None and bool(case.intake.purpose or case.intake.facility_type)
+
+
+def about_a_loan(case: Case, documents: Iterable[Document] = ()) -> bool:
+    """Whether anyone asked for a loan: a term was given, or loan papers were uploaded. If not, the plan leaves out the questions about one (A2.3)."""
+    terms = ("amount", "purpose", "facility_type", "repayment_source", "collateral", "tenor_months")
+    papers = {"loan_application", "facility_letter", "loan_agreement"}
+    return case.goal == "lender" and (any(getattr(case.intake, name) for name in terms) or any(document.kind == "upload" and document.document_type in papers for document in documents))
 
 
 def is_secured(case: Case) -> bool:
@@ -173,7 +180,7 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
     if kind != "ordinary":
         lender = case.goal == "lender"
         hong_kong = bool(case.company.hong_kong_incorporated)
-        ratios = bank_ratios(history, intake, lender=lender, hong_kong_bank=hong_kong) if kind == "bank" else insurer_ratios(history, intake, lender=lender)
+        ratios = bank_ratios(history, intake, lender=lender, hong_kong_bank=hong_kong, as_of=case.as_of_date) if kind == "bank" else insurer_ratios(history, intake, lender=lender, as_of=case.as_of_date)
         _legal_minimums(inputs, ratios, kind)
         if not lender:
             ratios += [ratio for ratio in equity_ratios(history, intake) if ratio.code in ("E4", "E6", "E8", "GROWTH")]
@@ -203,6 +210,9 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
         valuation = value_shares(history, intake, financial=kind != "ordinary")
         ratios += valuation.ratios
         _equity_tests(inputs, valuation)
+
+    waiting = config()["awaiting_confirmation"]
+    ratios = [ratio.model_copy(update={"notes": [*ratio.notes, waiting[ratio.code]]}) if ratio.code in waiting and ratio.result != "not_found" and waiting[ratio.code] not in ratio.notes else ratio for ratio in ratios]
 
     events = from_events(evidence.facts, evidence.documents, case.goal, hidden_debt_high=any(ratio.code == "L15" and ratio.level == "high" for ratio in ratios))
     assumptions += [note for note in history.notes if note not in assumptions]

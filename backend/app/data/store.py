@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Iterable, Iterator
 
 from ..schemas import (Case, Claim, Company, Conflict, Decision, Document, Fact, Finding, Gap, Page, Question, Ratio,
-                       Report, Review, Section, Sentence)
+                       Report, Section, Sentence)
 from .encryption import Cipher
 from .quotes import find_quote
 
@@ -32,12 +32,11 @@ READABLE: dict[str, dict[str, str]] = {
     "decisions": {"id": "TEXT PRIMARY KEY", "case_id": "case", "position": "INTEGER NOT NULL", "created_at": "TEXT NOT NULL"},
     "reports": {"id": "TEXT PRIMARY KEY", "case_id": "case", "position": "INTEGER NOT NULL", "created_at": "TEXT NOT NULL"},
     "report_sentences": {"id": "TEXT PRIMARY KEY", "case_id": "case", "report_id": "TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE", "position": "INTEGER NOT NULL"},
-    "reviews": {"id": "TEXT PRIMARY KEY", "case_id": "case", "created_at": "TEXT NOT NULL"},
     "runs": {"id": "TEXT PRIMARY KEY", "case_id": "case", "position": "INTEGER NOT NULL", "started_at": "TEXT NOT NULL", "ended_at": "TEXT"},
     "tool_calls": {"id": "TEXT PRIMARY KEY", "case_id": "case", "run_id": "TEXT", "created_at": "TEXT NOT NULL"},
 }
 ENCRYPTED: dict[str, tuple[str, ...]] = {
-    "cases": ("goal", "borrower_type", "company_type", "company", "as_of_date", "report_language", "intake", "assumptions", "stage_reason", "company_matches", "pending_question"),
+    "cases": ("goal", "borrower_type", "company_type", "company", "as_of_date", "report_language", "intake", "assumptions", "stage_reason", "company_matches"),
     "documents": ("title", "publisher", "url", "kind", "document_type", "published_on", "retrieved_at", "tier", "fingerprint", "readable", "problem", "page_count", "origin", "content", "file_name"),
     "pages": ("label", "text", "scanned", "image"),
     "questions": ("code", "text", "researcher", "critical", "status_reason"),
@@ -50,7 +49,6 @@ ENCRYPTED: dict[str, tuple[str, ...]] = {
     "decisions": ("body",),
     "reports": ("version", "language", "state", "actions"),
     "report_sentences": ("section", "body"),
-    "reviews": ("body",),
     "runs": ("models", "settings", "state", "error"),
     "tool_calls": ("agent", "tool", "input", "result", "error", "milliseconds"),
 }
@@ -60,18 +58,16 @@ TRANSITIONS: dict[str, set[str]] = {
     "researching": {"cross_checking"},
     "cross_checking": {"researching", "calculating"},
     "calculating": {"deciding"},
-    "deciding": {"needs_person", "writing"},
-    "needs_person": {"writing"},
+    "deciding": {"writing"},
     "writing": {"verifying"},
-    "verifying": {"writing", "awaiting_review"},
-    "awaiting_review": {"reviewed", "researching"},
-    "reviewed": {"researching"},
+    "verifying": {"writing", "finished"},
+    "finished": {"researching"},
     "out_of_scope": {"intake"},
     "stopped": {"intake", "researching"},
     "failed": {"intake", "researching"},
 }
 RUNNING = {"intake", "researching", "cross_checking", "calculating", "deciding", "writing", "verifying"}
-FINISHED = {"out_of_scope", "reviewed", "stopped", "failed"}
+FINISHED = {"out_of_scope", "finished", "stopped", "failed"}
 
 
 class NotFound(Exception):
@@ -82,7 +78,7 @@ class Refused(Exception):
     """The data breaks a storage rule. The message is safe to show to a user or an agent."""
 
 
-FORMAT = 6  # Raise this when stored records change in a way that older ones can't be read. Kept in PRAGMA user_version
+FORMAT = 7  # Raise this when stored records change in a way that older ones can't be read. Kept in PRAGMA user_version
 
 
 class OldDatabase(Exception):
@@ -392,6 +388,20 @@ class OwnerStore:
         """The fact stays, but no longer counts as a warning event. Nothing else about a saved fact can change."""
         return self._change_body("facts", case_id, fact_id, Fact, {"event_rule": None})
 
+    def move_fact(self, case_id: str, fact_id: str, page_id: str, quote: str, words: str | None = None) -> Fact:
+        """Points a fact at the passage that really shows it. The new passage is checked like a new fact's. words: a shorter wording, if the page shows only part of it."""
+        self._checked_source(case_id, page_id, quote)
+        moved = self._change_body("facts", case_id, fact_id, Fact, {"page_id": page_id, "quote": quote, **({"text_value": words} if words else {})})
+        self._update("facts", fact_id, {"page_id": page_id})
+        return moved
+
+    def remove_fact(self, case_id: str, fact_id: str) -> None:
+        """Only for a fact in words that no page supports, before anything cites it."""
+        if any(fact_id in conflict.fact_ids for conflict in self.conflicts(case_id)):
+            raise Refused("this fact is part of a recorded conflict")
+        with self._write() as db:
+            db.execute("DELETE FROM facts WHERE case_id = ? AND id = ?", [case_id, fact_id])
+
     def add_claim(self, case_id: str, **fields: Any) -> Claim:
         claim = Claim(id=new_id("claim"), **fields)
         self._checked_source(case_id, claim.page_id, claim.quote)
@@ -475,10 +485,6 @@ class OwnerStore:
                 db.execute(f"DELETE FROM {table} WHERE case_id = ?", [case_id])
             db.executemany("UPDATE questions SET status = 'open', status_reason = ? WHERE id = ?", sealed)
 
-    def set_finding_severity(self, case_id: str, finding_id: str, severity: str) -> Finding:
-        return self._change_body("findings", case_id, finding_id, Finding, {"severity_after": severity})
-
-    # -------------------------------------------------------------- report
     def start_report(self, case_id: str) -> Report:
         version = len(self._rows("reports", ["id"], case_id=case_id)) + 1
         report = Report(id=new_id("rep"), case_id=case_id, version=version)
@@ -508,10 +514,6 @@ class OwnerStore:
     def update_sentence(self, case_id: str, sentence_id: str, **changes: Any) -> Sentence:
         return self._change_body("report_sentences", case_id, sentence_id, Sentence, changes)
 
-    def update_actions(self, case_id: str, report_id: str, actions: dict[str, Any]) -> None:
-        self._one("reports", ["id"], case_id=case_id, id=report_id)
-        self._update("reports", report_id, {"actions": actions})
-
     def report(self, case_id: str) -> Report | None:
         """The newest report, with its sections in the order of PRD section 9."""
         found = self._rows("reports", order="position", case_id=case_id)
@@ -530,15 +532,6 @@ class OwnerStore:
     def set_report_state(self, case_id: str, report_id: str, state: str) -> None:
         self._one("reports", ["id"], case_id=case_id, id=report_id)
         self._update("reports", report_id, {"state": state})
-
-    def add_review(self, case_id: str, **fields: Any) -> Review:
-        review = Review(id=new_id("rev"), time=now(), **fields)
-        self.get_case(case_id)
-        self._insert("reviews", {"id": review.id, "case_id": case_id, "created_at": review.time.isoformat(), "body": review.model_dump(mode="json")})
-        return review
-
-    def reviews(self, case_id: str) -> list[Review]:
-        return [Review(**row["body"]) for row in self._rows("reviews", ["id", "body"], case_id=case_id)]
 
     # -------------------------------------------------------------- runs and logs
     def start_run(self, case_id: str, models: dict[str, Any], settings: dict[str, Any], state: dict[str, Any]) -> str:

@@ -88,6 +88,7 @@ class Context:
         self.finished_reason: str | None = None
         self.inbox: dict[str, Any] = {}  # Results handed in by submit_decision, for one agent at a time
         self.search_hits: dict[str, SearchHit] = {}
+        self.checked_facts: set[str] = set()  # Facts in words whose passage was already checked
         self.deadline = time.monotonic() + config()["limits"]["run_minutes"] * 60
         self._searches: dict[tuple[int, str], int] = defaultdict(int)
         self._lock = threading.Lock()

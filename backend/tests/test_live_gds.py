@@ -75,12 +75,7 @@ def test_gds_2025_lender_from_intake_to_export(server):
     assert plan["company"]["listed_on_hkex"] and plan["company"]["cik"] == "1526125", plan["company"]
     client.put(f"{base}/plan", json={"company": plan["company"]}).raise_for_status()
     client.post(f"{base}/plan/approve").raise_for_status()
-    now = follow("awaiting_review", "needs_person", minutes=40)
-    if now["stage"] == "needs_person":
-        print("needs a person:", now["stage_reason"], flush=True)
-        best = client.get(f"{base}/report").json()["decisions"][0]["best_verdict_allowed"]
-        client.post(f"{base}/decide", json={"verdict": best, "reason": "Live test: the best verdict the rules allow"}).raise_for_status()
-        now = follow("awaiting_review", minutes=20)
+    follow("finished", minutes=40)
     data = client.get(f"{base}/report").json()
     for kind in ("pdf", "docx"):
         file = client.get(f"{base}/export", params={"format": kind})

@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .agents.context import Services
 from .agents.jobs import Jobs
-from .api import auth, cases, documents, reports, reviews, runs
+from .api import auth, cases, documents, reports, runs
 from .api.errors import add_error_handlers
 from .data.accounts import AccountStore
 from .data.sessions import SessionStore
@@ -31,7 +31,7 @@ def create_app(keys: Secrets | None = None, services: Services | None = None) ->
     app.state.jobs = Jobs(app.state.sessions, services)
     app.add_middleware(CORSMiddleware, allow_origins=[keys.frontend_origin], allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["Content-Disposition"])
     add_error_handlers(app)
-    for part in (auth, cases, documents, runs, reports, reviews):
+    for part in (auth, cases, documents, runs, reports):
         app.include_router(part.router)
 
     @app.get("/api/health", tags=["health"])

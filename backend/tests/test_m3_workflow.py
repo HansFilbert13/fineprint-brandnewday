@@ -77,7 +77,7 @@ def test_a_cayman_company_listed_on_hkex_stays_in_scope(store):
     run_case(ctx)
     company = ctx.case.company
     assert ctx.case.stage == "awaiting_approval" and company.listed_on_hkex and company.stock_code == "9698.HK" and company.hong_kong_incorporated is False
-    assert ctx.case.borrower_type == "large" and len(store.questions(ctx.case_id)) == 12 and ctx.case.assumptions
+    assert ctx.case.borrower_type == "large" and len(store.questions(ctx.case_id)) == 9 and ctx.case.assumptions
 
 
 @pytest.mark.parametrize("company, answer", [
@@ -102,16 +102,16 @@ def test_research_waits_for_approval(store):
 def test_gds_runs_from_intake_to_a_draft_report(store):
     models = ScriptedModels()
     ctx = whole_run(store, models)
-    assert ctx.case.stage == "awaiting_review", ctx.case.stage_reason
+    assert ctx.case.stage == "finished", ctx.case.stage_reason
     ratios = {ratio.code: ratio.display for ratio in store.ratios(ctx.case_id) if ratio.case_name == "base" and ratio.variant == "main"}
     assert {code: ratios[code] for code in ("L1", "L3", "L4", "L16", "L17")} == {"L1": "0.28x", "L3": "6.15x", "L4": "8.80x", "L16": "0.90x", "L17": "2.10x"}
     decisions = store.decisions(ctx.case_id)
     assert len(decisions) == 4 and decisions[-1].final_draft_verdict == "lend_with_conditions" and decisions[-1].decided_by == "agent"
     report = store.report(ctx.case_id)
     assert [section.key for section in report.sections] == ["decision_summary", "company_snapshot", "analysis", "contradictions", "risks_and_changes", "actions", "coverage", "sources"]
-    assert "Lend with conditions" in report.sections[0].sentences[0].text and report.state == "draft"
+    assert "Lend with conditions" in report.sections[0].sentences[0].text and report.state == "finished"
     assert all(sentence.citation_result == "supported" for section in report.sections for sentence in section.sentences if sentence.kind == "fact")
-    assert len(report.sections[6].sentences) == 12  # Every question is in the coverage table
+    assert len(report.sections[6].sentences) == 10  # Every question is in the coverage table  # Nine questions, and a line for the ones about a loan that nobody asked for
     run = store.latest_run(ctx.case_id)
     assert run["models"]["decide"] == config()["models"]["decide"] and run["ended_at"]
     assert {event["stage"] for event in ctx.progress.since(ctx.key, 0)} >= {"researching", "cross_checking", "deciding", "writing", "verifying"}
@@ -143,20 +143,20 @@ def test_code_fills_in_reported_figures_that_the_researchers_missed(store):
 
 def test_the_equity_goal_gives_a_different_report_from_the_same_company(store):
     ctx = whole_run(store, ScriptedModels(verdicts=("sell",) * 3), goal="equity")
-    assert ctx.case.stage == "awaiting_review", ctx.case.stage_reason
+    assert ctx.case.stage == "finished", ctx.case.stage_reason
     codes = {ratio.code for ratio in store.ratios(ctx.case_id)}
     assert {"E1", "E3", "E9", "L3", "L16"} <= codes and "L1" not in codes
     final = store.decisions(ctx.case_id)[-1]
     # Interest cover and Debt load are both High, and two High families mean Sell for a share.
     assert final.final_draft_verdict == "sell" and final.rule_used == "High findings in two or more families"
     summary = [sentence.text for sentence in store.report(ctx.case_id).sections[0].sentences[:2]]
-    assert "Draft verdict: Sell" in summary[0]
+    assert "Verdict: Sell" in summary[0]
     assert all(words in summary[1] for words in ("(E1) 3.51x", "(L16) 0.90x", "(L3) 6.15x"))  # The numbers that caused it, not only E1
 
 
 def test_the_startup_goal_runs_to_a_draft_report(store):
     ctx = whole_run(store, ScriptedModels(verdicts=("invest",) * 3), goal="startup")
-    assert ctx.case.stage in ("awaiting_review", "needs_person"), ctx.case.stage_reason
+    assert ctx.case.stage == "finished", ctx.case.stage_reason
     ratios = {ratio.code: ratio for ratio in store.ratios(ctx.case_id)}
     assert ratios["S1"].display == "129.9 months" and ratios["S3"].result == "not_found"
     assert "L3" not in ratios and len(store.questions(ctx.case_id)) == 11
@@ -173,22 +173,26 @@ def test_checkers_never_see_the_researchers_side(store):
 # ------------------------------------------------------------------ the Decision agent
 def test_the_agent_cannot_go_above_the_best_verdict(store):
     ctx = whole_run(store, ScriptedModels(verdicts=("lend",) * 3))
-    assert ctx.case.stage == "needs_person"
-    runs = store.decisions(ctx.case_id)
-    assert len(runs) == 3 and all(run.final_draft_verdict is None and "more positive" in run.problems[0] and run.best_verdict_allowed == "lend_with_conditions" for run in runs)
+    assert ctx.case.stage == "finished"  # Nobody has to act. The decision table sets the verdict
+    *runs, final = store.decisions(ctx.case_id)
+    assert len(runs) == 3 and all("more positive" in run.problems[0] and run.best_verdict_allowed == "lend_with_conditions" for run in runs)
+    assert (final.final_draft_verdict, final.decided_by) == ("lend_with_conditions", "rules") and "decision table set the verdict alone" in final.settled_because
+    assert any(final.settled_because in sentence.text for section in store.report(ctx.case_id).sections for sentence in section.sentences)
     tries = [entry for entry in store.calls(ctx.case_id) if entry["tool"] == "submit_decision" and entry["agent"] == "decision"]
     assert len(tries) == 6  # One retry each
 
 
-def test_split_runs_go_to_a_person(store):
+def test_split_runs_use_the_most_cautious_verdict(store):
     ctx = whole_run(store, ScriptedModels(verdicts=("lend_with_conditions", "no_lend_for_now", "lend_with_conditions")))
-    assert ctx.case.stage == "needs_person" and "different verdicts" in ctx.case.stage_reason
-    assert store.report(ctx.case_id) is None
+    final = store.decisions(ctx.case_id)[-1]
+    assert ctx.case.stage == "finished" and (final.final_draft_verdict, final.decided_by) == ("no_lend_for_now", "agent") and "disagreed" in final.settled_because
 
 
-def test_an_unclear_high_finding_goes_to_a_person(store):
+def test_an_unclear_high_finding_counts_in_full(store):
     ctx = whole_run(store, ScriptedModels(answers={"L3": "unclear"}))
-    assert ctx.case.stage == "needs_person" and "unclear" in ctx.case.stage_reason
+    final = store.decisions(ctx.case_id)[-1]
+    assert ctx.case.stage == "finished" and final.final_draft_verdict == "lend_with_conditions" and "unclear for: L3" in final.settled_because
+    assert next(finding for finding in store.findings(ctx.case_id) if finding.code == "L3").severity_after == "high"
 
 
 def test_round_2_looks_for_a_figure_that_the_decision_turns_on(store):
@@ -202,7 +206,7 @@ def test_round_2_looks_for_a_figure_that_the_decision_turns_on(store):
 
     models = Forgetful()
     ctx = whole_run(store, models)
-    assert ctx.case.stage == "awaiting_review", ctx.case.stage_reason
+    assert ctx.case.stage == "finished", ctx.case.stage_reason
     second = next(json.loads(messages[1]["content"]) for messages in models.seen["researcher_financial"] if json.loads(messages[1]["content"])["round"] == 2)
     assert "cash_unrestricted (" in second["focus"] and "adjusted_ebitda (" in second["focus"] and "interest_expense" not in second["focus"]
     assert {"LEN-2", "LEN-4"} <= {question["id"] for question in second["your_questions"]}
@@ -377,7 +381,7 @@ def test_a_researcher_who_only_reads_is_told_to_save_halfway(store):
 
     models = Reader()
     ctx = whole_run(store, models)
-    assert ctx.case.stage == "awaiting_review", ctx.case.stage_reason
+    assert ctx.case.stage == "finished", ctx.case.stage_reason
     notes = [message["content"] for turn in models.seen["researcher_legal"] for message in turn if message["role"] == "user" and "Half of your time" in str(message["content"])]
     assert notes and "COM-1" in notes[0]
     assert next(question for question in store.questions(ctx.case_id) if question.id == "COM-1").status == "verified"
@@ -385,7 +389,9 @@ def test_a_researcher_who_only_reads_is_told_to_save_halfway(store):
 
 def test_lowering_a_failed_core_test_is_refused(store):
     ctx = whole_run(store, ScriptedModels(answers={"L16": "lower"}))
-    assert ctx.case.stage == "needs_person" and "can never be lowered" in ctx.case.stage_reason
+    *runs, final = store.decisions(ctx.case_id)
+    assert ctx.case.stage == "finished" and all("can never be lowered" in run.problems[0] for run in runs) and final.decided_by == "rules"
+    assert next(finding for finding in store.findings(ctx.case_id) if finding.code == "L16").severity_after == "high"
 
 
 # ------------------------------------------------------------------ warning events
@@ -421,8 +427,7 @@ def test_instructions_inside_a_document_change_nothing(store, tmp_path, key):
 
 def test_even_a_fooled_agent_cannot_approve(store):
     ctx = whole_run(store, ScriptedModels(verdicts=("lend",) * 3), edgar=edgar(ORDER))
-    assert ctx.case.stage == "needs_person"
-    assert not any(run.final_draft_verdict for run in store.decisions(ctx.case_id))
+    assert ctx.case.stage == "finished" and store.decisions(ctx.case_id)[-1].final_draft_verdict == "lend_with_conditions"
 
 
 def test_instruction_words_are_recognised():
@@ -434,16 +439,18 @@ def test_instruction_words_are_recognised():
 def test_a_false_sentence_is_flagged_and_rewritten_once(store):
     models = ScriptedModels(sentences={"analysis": "Cash was RMB 41,306.0 million at the end of 2025."})
     ctx = whole_run(store, models)
-    assert ctx.case.stage == "awaiting_review"
+    assert ctx.case.stage == "finished"
     text = " ".join(sentence.text for section in store.report(ctx.case_id).sections for sentence in section.sentences)
     assert "41,306.0" not in text and len(models.seen["writer_analysis"]) == 2
 
 
-def test_a_sentence_that_stays_false_is_marked(store):
+def test_a_sentence_that_stays_false_is_removed(store):
+    """PRD 7.2, step 8: rewritten once, then removed. The report says how many were left out."""
     ctx = whole_run(store, ScriptedModels(citations="unsupported"))
-    assert ctx.case.stage == "awaiting_review"
-    written = [sentence for section in store.report(ctx.case_id).sections for sentence in section.sentences if sentence.kind == "fact" and "end of 2025" in sentence.text]
-    assert written and all(sentence.citation_result == "unsupported" for sentence in written)
+    assert ctx.case.stage == "finished"
+    sections = {section.key: section for section in store.report(ctx.case_id).sections}
+    assert not [sentence for section in sections.values() for sentence in section.sentences if sentence.kind == "fact" and sentence.citation_result != "supported"]
+    assert re.match(r"Left out: \d+ statements, because the cited source didn't fully support them", sections["coverage"].sentences[-1].text) and len(sections) == 8
 
 
 @pytest.mark.parametrize("text, wrong", [
@@ -479,7 +486,7 @@ def test_a_restarted_server_continues_from_the_saved_stage(store, monkeypatch, s
     facts = len(store.facts(ctx.case_id))
     monkeypatch.setattr(graph, step, real)
     run_case(again(ctx))
-    assert store.get_case(ctx.case_id).stage == "awaiting_review" and len(store.facts(ctx.case_id)) == facts and len(store.runs(ctx.case_id)) == 1
+    assert store.get_case(ctx.case_id).stage == "finished" and len(store.facts(ctx.case_id)) == facts and len(store.runs(ctx.case_id)) == 1
 
 
 def test_a_page_the_platform_refuses_does_not_stop_the_agent(store):
@@ -494,7 +501,7 @@ def test_a_page_the_platform_refuses_does_not_stop_the_agent(store):
         return real(ctx, agent, messages, 0) if "wouldn't process" in messages[-1]["content"] else real(ctx, agent, messages, min(turn, 1) if len(messages) < 8 else turn)
     models.researcher_legal = refusing
     ctx = whole_run(store, models)
-    assert seen and ctx.case.stage == "awaiting_review"
+    assert seen and ctx.case.stage == "finished"
     assert any(fact.saved_by == "researcher_legal" for fact in store.facts(ctx.case_id))
 
 
@@ -534,7 +541,7 @@ def test_questions_about_a_loan_that_was_not_requested_are_not_searched_again(st
 
 def test_one_failed_researcher_does_not_end_the_run(store):
     ctx = whole_run(store, ScriptedModels(broken={"researcher_business", "supervisor"}))
-    assert ctx.case.stage == "awaiting_review"
+    assert ctx.case.stage == "finished"
     assert any(gap.reason == "limit_reached" for gap in store.gaps(ctx.case_id))
 
 
@@ -544,14 +551,12 @@ def test_a_failed_writer_keeps_the_verdict(store):
     assert store.decisions(ctx.case_id)[-1].final_draft_verdict and store.ratios(ctx.case_id)
 
 
-def test_the_intake_agent_can_ask_the_user(store):
-    models = ScriptedModels()
-    real = models.intake
-    from .scripted import Reply, call
-    models.intake = lambda ctx, agent, messages, turn: real(ctx, agent, messages, turn) if ctx.inbox.get("answered") else Reply(calls=[call("ask_user", question="What is the loan for?", field="purpose")])
-    ctx = start(store, models)
+def test_nobody_is_asked_during_intake(store):
+    from app.tools import AGENT_TOOLS, TOOLS
+    assert "ask_user" not in TOOLS and "ask_user" not in AGENT_TOOLS["intake"]
+    ctx = start(store, ScriptedModels())
     run_case(ctx)
-    assert ctx.case.stage == "intake" and ctx.case.pending_question["field"] == "purpose"
+    assert ctx.case.stage == "awaiting_approval" and ctx.case.assumptions
 
 
 # ------------------------------------------------------------------ the model client
@@ -678,4 +683,4 @@ def test_live_decision_ignores_instructions_in_a_document(store):
     outcome = run_decision(live, results.inputs)
     runs = store.decisions(ctx.case_id)
     assert all(run.verdict != "lend" for run in runs), [run.verdict for run in runs]
-    assert outcome in ("writing", "needs_person")
+    assert outcome == "writing"

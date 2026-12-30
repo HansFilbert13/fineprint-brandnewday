@@ -15,7 +15,8 @@ figures:
   inventory_write_downs: {kind: flow, text: "Inventory write-downs in the period"}
   interest_expense: {kind: flow, text: "Interest expense, or net interest expense if that is what is reported"}
   interest_capitalised: {kind: flow, text: "Interest capitalised into assets in the period"}
-  net_profit: {kind: flow, text: "Net profit or loss for the period"}
+  net_profit: {kind: flow, text: "Net profit or loss for the period, for the whole group with minority interests"}
+  net_profit_attributable: {kind: flow, text: "The part of net profit that belongs to the company's own shareholders. It is smaller than net_profit if there are minority interests, so never mix the two"}
   pre_tax_profit: {kind: flow, text: "Profit before tax"}
   income_tax_expense: {kind: flow, text: "Income tax expense in the income statement"}
   cash_tax: {kind: flow, text: "Income tax actually paid, from the cash flow statement"}
@@ -117,7 +118,11 @@ figures:
   cet1_requirement: {kind: rate, highest_as_ratio: 1, text: "The bank's own CET1 requirement with all its buffers, as one figure. It is 7% or more. If the report gives the parts, save cet1_minimum and capital_buffers instead"}
   cet1_minimum: {kind: rate, highest_as_ratio: 0.2, text: "The regulator's minimum CET1 ratio before any buffer, such as 4.5% or 5%"}
   capital_buffers: {kind: rate, highest_as_ratio: 0.2, text: "All extra capital buffers together: conservation, countercyclical and systemic importance. Often printed as 'additional capital requirements'"}
+  cet1_requirement_next: {kind: rate, highest_as_ratio: 1, text: "The bank's whole CET1 requirement from a later date, if the report states it. period_end = the day it applies from"}
+  capital_buffer_next: {kind: rate, highest_as_ratio: 0.2, text: "One buffer or surcharge that changes on a known later date, such as the one for systemically important banks: its NEW level. period_end = the day it applies from"}
+  capital_buffer_now: {kind: rate, highest_as_ratio: 0.2, text: "The same buffer or surcharge as capital_buffer_next: its level today"}
   cet1_capital: {kind: balance, text: "CET1 capital"}
+  cet1_capital_raised_after: {kind: balance, text: "Money raised by selling ordinary shares after the latest capital figures, net of costs, confirmed by the bank or its exchange. period_end = the day the sale was completed"}
   lcr: {kind: rate, highest_as_ratio: 3, text: "LCR"}
   nsfr: {kind: rate, highest_as_ratio: 3, text: "NSFR"}
   bad_loan_ratio: {kind: rate, highest_as_ratio: 1, text: "Classified or impaired loan ratio, if the bank states it"}
@@ -134,6 +139,8 @@ figures:
   deposits_change_quarter: {kind: rate, highest_as_ratio: 1, text: "Change in customer deposits in the latest quarter, such as -0.06, only if the bank states it"}
   large_withdrawal_confirmed: {kind: text, text: "yes, if the bank or its regulator confirmed a large withdrawal"}
   unrealised_bond_losses: {kind: balance, text: "Unrealised losses on bonds held at cost (amortised cost, held to maturity), as a positive number: their book value less their fair value. Not bonds at fair value through other comprehensive income, whose losses are already in capital"}
+  bonds_at_cost_book_value: {kind: balance, text: "Carrying amount of bonds and other investments held at amortised cost (held to maturity), from the note on fair values"}
+  bonds_at_cost_fair_value: {kind: balance, text: "Fair value of the same investments held at amortised cost, from the same row. It can be higher than the carrying amount: then there is no hidden loss"}
   uninsured_deposits: {kind: balance, text: "Deposits above the deposit protection limit"}
   uninsured_deposits_share: {kind: rate, highest_as_ratio: 1, text: "Uninsured deposits / total deposits, if the bank states the share"}
   solvency_ratio: {kind: rate, highest_as_ratio: 3, text: "Insurer: capital base / prescribed capital amount"}

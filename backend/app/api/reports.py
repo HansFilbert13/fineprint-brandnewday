@@ -11,8 +11,9 @@ from ..data.sessions import Owner
 from ..export.content import build
 from ..export.docx import make_docx
 from ..export.pdf import make_pdf
-from ..rules.verdict import best_verdict, label, step
-from ..schemas import Claim, Conflict, Decision, Document, Fact, Finding, Gap, Question, Ratio, Report, Review
+from ..rules.engine import has_loan_request
+from ..rules.verdict import best_verdict, headline, label, step
+from ..schemas import Claim, Conflict, Decision, Document, Fact, Finding, Gap, Question, Ratio, Report
 from ..settings import config
 from .cases import CaseView, view
 from .deps import CurrentOwner
@@ -33,6 +34,7 @@ class FactView(Fact):
 class Verdict(BaseModel):
     verdict: str
     label: str
+    headline: str  # The label, with "covers the borrower only" if no loan was requested
     step: str
     missing_information: bool
     best_verdict_allowed: str
@@ -43,6 +45,7 @@ class Verdict(BaseModel):
     confidence: str
     confidence_reason: str
     decided_by: str
+    settled_because: str | None  # Show it beside the verdict if there is one
     notice: str
     review_status: str
 
@@ -60,7 +63,6 @@ class ReportView(BaseModel):
     coverage: list[Question]
     facts: list[FactView]
     sources: list[Document]
-    reviews: list[Review]
     models: dict[str, Any]
 
 
@@ -75,11 +77,11 @@ def collect(owner: Owner, case_id: str) -> ReportView:
     decision, verdict = final_decision(store, case_id), None
     if decision:
         allowed = best_verdict(saved_inputs(owner, case_id), store.findings(case_id))
-        verdict = Verdict(verdict=decision.final_draft_verdict, label=label(case.goal, decision.final_draft_verdict), step=step(case.goal, decision.final_draft_verdict, decision.missing_information), missing_information=decision.missing_information, best_verdict_allowed=decision.best_verdict_allowed, best_verdict_label=label(case.goal, decision.best_verdict_allowed),
-                          rule_used=decision.rule_used, rule_reasons=allowed.reasons, conditions=allowed.conditions, confidence=decision.confidence, confidence_reason=decision.confidence_reason, decided_by=decision.decided_by, notice=labels["verdict"], review_status=labels["review_status"])
+        verdict = Verdict(verdict=decision.final_draft_verdict, label=label(case.goal, decision.final_draft_verdict), headline=headline(case.goal, decision.final_draft_verdict, loan_request=has_loan_request(case)), step=step(case.goal, decision.final_draft_verdict, decision.missing_information), missing_information=decision.missing_information, best_verdict_allowed=decision.best_verdict_allowed, best_verdict_label=label(case.goal, decision.best_verdict_allowed),
+                          rule_used=decision.rule_used, rule_reasons=allowed.reasons, conditions=allowed.conditions, confidence=decision.confidence, confidence_reason=decision.confidence_reason, decided_by=decision.decided_by, settled_because=decision.settled_because, notice=labels["verdict"], review_status=labels["review_status"])
     run = store.latest_run(case_id)
     return ReportView(case=view(owner, case), report=store.report(case_id), verdict=verdict, decisions=store.decisions(case_id), ratios=store.ratios(case_id), findings=store.findings(case_id), conflicts=store.conflicts(case_id), claims=store.claims(case_id),
-                      gaps=store.gaps(case_id), coverage=store.questions(case_id), facts=facts, sources=list(documents.values()), reviews=store.reviews(case_id), models=run["models"] if run else {})
+                      gaps=store.gaps(case_id), coverage=store.questions(case_id), facts=facts, sources=list(documents.values()), models=run["models"] if run else {})
 
 
 @router.get("/report")
@@ -91,11 +93,10 @@ def get_report(case_id: str, owner: CurrentOwner) -> ReportView:
 @router.get("/export", response_class=Response, responses={200: {"content": {"application/pdf": {}, "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {}}, "description": "The report as a file"}})
 def export(case_id: str, owner: CurrentOwner, format: Annotated[Literal["pdf", "docx"], Query()] = "pdf") -> Response:
     data = collect(owner, case_id)
-    if data.report is None or data.verdict is None or data.case.stage not in ("awaiting_review", "reviewed"):
+    if data.report is None or data.verdict is None or data.case.stage != "finished":
         raise ApiError(409, "The report isn't finished yet", "report_not_ready")
     content = build(data)
     body = make_pdf(content) if format == "pdf" else make_docx(content)
     name = re.sub(r"[^A-Za-z0-9]+", "-", data.case.company.legal_name).strip("-")[:60] or "report"
-    state = "reviewed" if data.report.state == "reviewed" else "DRAFT"
     kind = "application/pdf" if format == "pdf" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    return Response(body, media_type=kind, headers={"Content-Disposition": f'attachment; filename="{name}-{data.case.goal}-{state}.{format}"', "Cache-Control": "no-store"})
+    return Response(body, media_type=kind, headers={"Content-Disposition": f'attachment; filename="{name}-{data.case.goal}.{format}"', "Cache-Control": "no-store"})

@@ -24,8 +24,11 @@ def as_json(value: Any) -> str:
 
 def case_facts(ctx: "Context") -> dict[str, Any]:
     """What every agent may know about the case."""
+    from ..rules.engine import about_a_loan
+
     case = ctx.case
-    return {"goal": case.goal, "company": case.company.model_dump(exclude_none=True, exclude={"scope_evidence", "confirmed_by_user"}), "as_of_date": str(case.as_of_date), "borrower_type": case.borrower_type, "company_type": case.company_type,
+    asked = {"loan_requested": about_a_loan(case, ctx.store.documents(ctx.case_id))} if case.goal == "lender" else {}
+    return {"goal": case.goal, **asked, "company": case.company.model_dump(exclude_none=True, exclude={"scope_evidence", "confirmed_by_user"}), "as_of_date": str(case.as_of_date), "borrower_type": case.borrower_type, "company_type": case.company_type,
             "intake_answers": case.intake.model_dump(exclude_none=True), "assumptions": case.assumptions}
 
 

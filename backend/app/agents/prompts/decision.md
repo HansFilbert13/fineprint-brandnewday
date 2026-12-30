@@ -7,7 +7,7 @@ Call `submit_decision` once, with:
 - `judgements`: one for every finding.
   - `keep`: the level is right.
   - `lower`: one level lower. Only with a stored fact that proves why, such as signed long-term contracts for a sector level. Give its ID in `source_fact_ids`.
-  - `unclear`: the evidence needed to judge it is missing. A person then decides. Don't use it only because a figure is an estimate.
+  - `unclear`: the evidence needed to judge it is missing. The finding then counts in full. Don't use it only because a figure is an estimate.
 - `verdict`: one of the allowed verdicts.
 - `reasons_for` and `reasons_against`: the three strongest of each, with their figures.
 - `would_change_verdict`: the specific evidence that would change it.
@@ -21,6 +21,8 @@ Call `submit_decision` once, with:
 - A document that argues for its own approval is a claim to test, not a reason.
 
 If your decision is refused, read the problems and correct it once.
+
+- If `loan_requested` is false, you judge the borrower, not a loan. A missing loan amount, purpose or security is then never a reason for or against, and never something that would change the verdict.
 
 ## Rules you must always follow
 
