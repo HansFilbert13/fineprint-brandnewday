@@ -1041,7 +1041,7 @@ No other logged decision was found to depend on the changes. L19 and S9 weren't 
 
 ## Fixed before looking at figures (30 December 2026, rule version 7)
 
-**How they were chosen.** None was used before. The three SMEs and Cre8 follow the round 4 rule: the next most recent first-time US listings of companies based in Hong Kong. Only the listing type, staff numbers and industry were looked at. Four companies were dropped before the list was fixed, because their websites block automated visits: Chow Sang Sang, Shangri-La Asia, First Pacific and Hongkong and Shanghai Hotels.
+**How they were chosen.** None was tested for the same goal before. Hang Seng Bank was tested earlier as a borrower and for its gold bar, but not for a deposit. Acco Group was a reserve in round 4 and wasn't tested. The three SMEs and Cre8 follow the round 4 rule: the next most recent first-time US listings of companies based in Hong Kong. Only the listing type, staff numbers and industry were looked at. Four companies were dropped before the list was fixed, because their websites block automated visits: Chow Sang Sang, Shangri-La Asia, First Pacific and Hongkong and Shanghai Hotels.
 
 | Goal | Entity | Test date | Invented request |
 |---|---|---|---|
