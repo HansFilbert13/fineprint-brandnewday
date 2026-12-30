@@ -95,6 +95,8 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 - **A tax charge** printed in brackets stays a charge. Read as a credit, it would add to the cash that repays a loan. A real tax credit isn't counted as cash either.
 - **Pre-tax profit** is net profit + tax where the reported line leaves out associates, as in A13.1.
 - **Capital spending** is never taken from "net cash used in investing activities", where sales are netted off. That would make the core tests look better than they are.
+- **Two columns of a PDF table** are never read as one long number, so correct quotes aren't refused.
+- **A bank's capital requirement** always includes its buffers. K1 isn't graded against the bare 4.5% or 5% minimum.
 - **Hidden text** in web pages and filings is skipped, but a page that sets its text size line by line, such as HSBC's annual report, is read in full.
 - **A researcher that only reads** is told halfway to save what it has found. If a figure that the decision turns on is still missing after round 1, round 2 looks for it by name (`key_figures` in `settings.yaml`).
 - **A record with a different name**, such as a parent company, never replaces the company the user typed.

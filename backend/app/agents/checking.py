@@ -1,6 +1,7 @@
 """Stage cross_checking: compares stored facts. The agent never sees a researcher's reasoning."""
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from itertools import combinations
@@ -162,8 +163,9 @@ def ask_for_key_figures(ctx: "Context") -> None:
     planned = {question.id for question in ctx.store.questions(ctx.case_id)}
     for group in missing_key_figures(ctx):
         home = next((rule["id"] for rule in checklist(ctx.case.goal) if rule["id"] in planned and set(group) & set(figures_for(rule, ctx.case.company_type))), None)
-        words = kinds[group[0]]["text"]
+        words = re.split(r"\. |, only if|, such as|, as one figure", kinds[group[0]]["text"])[0]  # The rest is advice for the researchers
         if home and words not in known:
+            known.add(words)
             ctx.store.add_gap(ctx.case_id, question_id=home, item=words, reason="not_found", tried=["All stored documents, searched twice"], request=f"Provide a document that shows this: {words[0].lower()}{words[1:]}"[:500])
 
 

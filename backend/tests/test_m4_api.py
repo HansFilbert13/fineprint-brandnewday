@@ -100,7 +100,9 @@ def test_a_bank_is_tested_with_bank_ratios(tmp_path):
     assert {f"K{number}" for number in range(1, 10)} <= codes and not any(code.startswith("L") for code in codes)
     assert data["verdict"]["rule_reasons"] == ["K1 can't be calculated"]
     asked_for = " ".join(gap["request"] for gap in data["gaps"])
-    assert "CET1 requirement, with buffers" in asked_for and "profit or loss of the latest quarter" in asked_for  # After the second look, the user is asked
+    # After the second look, the user is asked for each figure once, in plain words and without the advice for the researchers.
+    assert asked_for.count("own CET1 requirement with all its buffers") == 1 and "profit or loss of the latest quarter" in asked_for
+    assert "cet1_minimum" not in asked_for and "only if the bank" not in asked_for
 
 
 def test_the_whole_journey(server):

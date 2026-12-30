@@ -176,7 +176,7 @@ def _look_again(ctx: "Context", missing: list[list[str]]) -> None:
         ctx.assignments.append(mine)
     mine.question_ids = list(dict.fromkeys([*(home for home in homes if home in planned), *mine.question_ids]))[: config()["limits"]["questions_per_assignment"]]
     mine.focus = f"{focus}. {mine.focus}".strip()
-    ctx.say("supervisor", f"Looking again for: {', '.join(group[0].replace('_', ' ') for group in missing)}")
+    ctx.say("supervisor", f"Looking again for: {', '.join(dict.fromkeys(group[0].replace('_', ' ') for group in missing))}")
 
 
 def _figures_for(ctx: "Context", question_ids: list[str]) -> dict[str, str]:

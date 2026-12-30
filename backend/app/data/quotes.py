@@ -39,12 +39,15 @@ def number_in_quote(value: str, quote: str) -> bool:
         wanted = wanted.rstrip("0").rstrip(".")
     wanted = wanted.lstrip("0") or "0"
     text = unicodedata.normalize("NFKC", quote)
-    text = re.sub(r"(?<=\d)[,\s'](?=\d{3}(?!\d))", "", text)
-    for printed in re.findall(r"\d*\.?\d+", text):
-        if "." in printed:
-            printed = printed.rstrip("0").rstrip(".")
-        if (printed.lstrip("0") or "0") == wanted:
-            return True
+    # A space can be a thousands separator (370 766) or the gap between two columns of a PDF table (370,766 366,946), so both are tried.
+    # A live run lost ICBC's profit when only the first reading was used.
+    for separators in (r"[,']", r"[,\s']"):
+        joined = re.sub(rf"(?<=\d){separators}(?=\d{{3}}(?!\d))", "", text)
+        for printed in re.findall(r"\d*\.?\d+", joined):
+            if "." in printed:
+                printed = printed.rstrip("0").rstrip(".")
+            if (printed.lstrip("0") or "0") == wanted:
+                return True
     return False
 
 

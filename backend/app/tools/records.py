@@ -120,6 +120,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         percentage = is_percentage(value, args.quote)
         if known and known["kind"] == "rate" and (percentage or in_percentage_row(value, args.quote) or abs(Decimal(value)) > known.get("highest_as_ratio", Decimal("Infinity"))):
             unit = "percent"
+        if args.item == "cet1_requirement" and (Decimal(value) / 100 if unit == "percent" else Decimal(value)) < config()["bank"]["lowest_requirement_with_buffers"]:
+            raise ToolProblem(f"{value} is the minimum without the bank's buffers. Save it as cet1_minimum, and save all the extra buffers together as capital_buffers. Code adds them up")
         if known and known["kind"] in ("flow", "balance", "price", "count") and percentage:
             raise ToolProblem(f"{value} is a percentage on that page, not an amount. Save the amount, or use a figure that is a share, such as largest_customer_share")
         if known and known["kind"] in ("flow", "balance"):

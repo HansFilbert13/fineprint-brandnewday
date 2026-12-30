@@ -60,11 +60,11 @@ key_figures:
   lender:
     ordinary: [[adjusted_ebitda, operating_profit, bank_receipts_6m], [cash_tax, income_tax_expense, bank_receipts_6m], [maintenance_capex, depreciation_amortisation, bank_receipts_6m], [interest_expense], [short_term_debt, short_term_borrowings, principal_due_12m],
                [cash_unrestricted], [capital_spending, capex_next_12m, bank_receipts_6m], [operating_cash_flow, bank_receipts_6m]]
-    bank: [[cet1_ratio], [cet1_requirement], [bad_loan_ratio, bad_loans], [net_profit], [latest_quarter_profit], [deposits_change_quarter, deposits_prior_quarter]]
+    bank: [[cet1_ratio], [cet1_requirement, cet1_minimum], [cet1_requirement, capital_buffers], [bad_loan_ratio, bad_loans], [net_profit], [latest_quarter_profit], [deposits_change_quarter, deposits_prior_quarter]]
     insurer: [[solvency_ratio, solvency_capital_base]]
   equity:
     ordinary: [[revenue], [net_profit], [operating_cash_flow]]
-    bank: [[cet1_ratio], [cet1_requirement], [bad_loan_ratio, bad_loans], [net_profit], [latest_quarter_profit], [return_on_equity], [book_value_per_share]]
+    bank: [[cet1_ratio], [cet1_requirement, cet1_minimum], [cet1_requirement, capital_buffers], [bad_loan_ratio, bad_loans], [net_profit], [latest_quarter_profit], [return_on_equity], [book_value_per_share]]
     insurer: [[solvency_ratio, solvency_capital_base], [return_on_equity], [book_value_per_share]]
   startup:
     ordinary: [[cash_balance, cash_unrestricted], [monthly_net_burn, net_burn_period, operating_cash_flow]]
@@ -245,7 +245,7 @@ equity:
     rate_grid_points: 0.01
     growth_grid_points: 0.005
   fair_pb_growth: 0.03
-bank: {hong_kong_cet1_requirement: 0.075, liquidity_maintenance_minimum: 0.25, core_funding_minimum: 0.75, dividend_cut_at_least: 0.50}
+bank: {hong_kong_cet1_requirement: 0.075, liquidity_maintenance_minimum: 0.25, core_funding_minimum: 0.75, dividend_cut_at_least: 0.50, lowest_requirement_with_buffers: 0.07}  # 4.5% minimum + 2.5% conservation buffer (A4.9). Less than that is a minimum without its buffers
 # Hong Kong Base Rate (A1.3). Refresh it on the first of each month and before every demo (A14). For reference: no ratio uses it.
 market: {base_rate: 0.045, checked_on: 2026-12-30}
 

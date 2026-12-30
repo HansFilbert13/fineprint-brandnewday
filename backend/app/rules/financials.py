@@ -12,6 +12,17 @@ from .levels import NOT_MEANINGFUL, grade, make_ratio
 ZERO = Decimal(0)
 
 
+def cet1_requirement(figures: Figures) -> Fig | None:
+    """The bank's own requirement with its buffers (A4.9). A minimum without them would make the bank look further above it than it is."""
+    stated, least = figures.get("cet1_requirement"), config()["bank"]["lowest_requirement_with_buffers"]
+    if stated and stated.value >= least:
+        return stated
+    minimum, buffers = figures.get("cet1_minimum") or stated, figures.get("capital_buffers")
+    if minimum and buffers:
+        return (minimum + buffers).noted(f"The requirement is {(minimum.value * 100).normalize():f}% plus buffers of {(buffers.value * 100).normalize():f}%")
+    return None
+
+
 def one_off_gains_after_tax(figures: Figures) -> Fig | None:
     """Gains to leave out of K6 and K7 (A4.9). One-off losses stay in."""
     if after := figures.get("one_off_gains_after_tax"):
@@ -61,7 +72,7 @@ def _graded_gap(code: str, earned: Fig | None, needed: Fig | None, lender: bool)
 def bank_ratios(history: History, intake: Intake, *, lender: bool, hong_kong_bank: bool) -> list[Ratio]:
     get = history.current.get
     ratios: list[Ratio] = []
-    capital, required = get("cet1_ratio"), get("cet1_requirement")
+    capital, required = get("cet1_ratio"), cet1_requirement(history.current)
     if required is None and hong_kong_bank:
         required = Fig(config()["bank"]["hong_kong_cet1_requirement"], notes=("7.5% for banks incorporated in Hong Kong. A major bank's own add-on wasn't found",), estimate=True)
     if capital and required:

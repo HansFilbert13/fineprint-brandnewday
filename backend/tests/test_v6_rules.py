@@ -252,6 +252,20 @@ def test_gains_before_tax_are_taxed_at_the_banks_own_rate():
     assert results.ratio("K6").display == "-3.0 pts"  # 10% x (80 - 40) / 80 = 5%
 
 
+@pytest.mark.parametrize("capital, given, level, words", [
+    ("0.1357", {"cet1_minimum": "0.05", "capital_buffers": "0.04"}, "healthy", "requirement is 9%"),  # ICBC
+    ("0.1357", {"cet1_requirement": "0.05", "capital_buffers": "0.04"}, "healthy", "requirement is 9%"),
+    ("0.085", {"cet1_minimum": "0.05", "capital_buffers": "0.04"}, "high", "requirement is 9%"),  # Against 5% this bank would look healthy
+    ("0.085", {"cet1_requirement": "0.05"}, None, "requirement wasn't found"),  # Never graded against a minimum without buffers
+    ("0.0910", {"cet1_requirement": "0.07"}, "healthy", "requirement is 7%"),
+])
+def test_k1_is_never_read_against_a_minimum_without_buffers(capital, given, level, words):
+    case = bank()
+    case.company.hong_kong_incorporated = False  # The 7.5% default is only for a bank of Hong Kong
+    ratio = bank_run({"cet1_ratio": capital, **given}, case).ratio("K1")
+    assert ratio.level == level and any(words in note for note in ratio.notes), ratio.notes
+
+
 def test_a_bad_loan_ratio_is_worked_out_when_the_bank_only_prints_the_loans():
     ratio = bank_run({"bad_loans": "22.6", "total_loans": "940"}).ratio("K4")  # HSBC's report has no ratio, only the two amounts
     assert (ratio.display, ratio.level) == ("2.4%", "warning") and any("Worked out" in note for note in ratio.notes)

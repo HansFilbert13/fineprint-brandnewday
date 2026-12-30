@@ -114,7 +114,9 @@ figures:
   peer_net_profit_growth: {kind: rate, text: "Yearly change in net profit of one named peer, such as -0.6"}
   # Banks and insurers
   cet1_ratio: {kind: rate, highest_as_ratio: 1, text: "CET1 capital ratio"}
-  cet1_requirement: {kind: rate, highest_as_ratio: 1, text: "The bank's own CET1 requirement, with buffers"}
+  cet1_requirement: {kind: rate, highest_as_ratio: 1, text: "The bank's own CET1 requirement with all its buffers, as one figure. It is 7% or more. If the report gives the parts, save cet1_minimum and capital_buffers instead"}
+  cet1_minimum: {kind: rate, highest_as_ratio: 0.2, text: "The regulator's minimum CET1 ratio before any buffer, such as 4.5% or 5%"}
+  capital_buffers: {kind: rate, highest_as_ratio: 0.2, text: "All extra capital buffers together: conservation, countercyclical and systemic importance. Often printed as 'additional capital requirements'"}
   cet1_capital: {kind: balance, text: "CET1 capital"}
   lcr: {kind: rate, highest_as_ratio: 3, text: "LCR"}
   nsfr: {kind: rate, highest_as_ratio: 3, text: "NSFR"}

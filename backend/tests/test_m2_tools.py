@@ -271,6 +271,32 @@ def test_a_share_is_read_as_a_percentage_when_the_page_means_one(store, case, it
     assert store.facts(case.id)[0].value == kept and fact_amount(store.facts(case.id)[0]) == Decimal(expected)
 
 
+@pytest.mark.parametrize("value, quote", [
+    ("370,766", "PROFIT FOR THE YEAR 370,766 366,946"), ("366,946", "PROFIT FOR THE YEAR 370,766 366,946"),  # ICBC. Both were refused, and its profit was "not found"
+    ("111,803", "PROFIT FOR THE PERIOD 111,803 288,278 103,079 271,882"), ("138.88", "17 Liquidity coverage ratio (%) 138.88 138.96 135.86 138.61 128.35"), ("213.60", "Allowance to NPLs(8) 213.60 214.91 213.97"),
+    ("39,753,110", "Due to customers 39,753,110 37,311,778"), ("370766", "Profit 370 766"), ("1234567", "Total 1 234 567"),
+])
+def test_a_number_beside_another_column_is_found(value, quote):
+    from app.data.quotes import number_in_quote
+    assert number_in_quote(value.replace(",", ""), quote)
+
+
+def test_a_number_that_is_not_there_is_still_refused():
+    from app.data.quotes import number_in_quote
+    for value in ("370767", "66366", "766366", "36", "3707"):
+        assert not number_in_quote(value, "PROFIT FOR THE YEAR 370,766 366,946"), value
+
+
+def test_a_capital_minimum_without_buffers_is_refused(store, case):
+    ctx = make_context(store, case)
+    rows = "62 Common equity tier 1 capital adequacy ratio 5.00%\n57 Additional capital requirements (%) 4.00\nTotal CET1 requirement 9.00%"
+    page = add_page(store, case, rows)
+    save = lambda item, value, row: call_tool(ctx, "financial", "save_fact", dict(question_id="LEN-3", item=item, value=value, period_end="2025-12-31", page_id=page, quote=rows.split("\n")[row]))  # noqa: E731
+    assert "save it as cet1_minimum" in save("cet1_requirement", "5.00", 0)["error"].casefold()
+    assert all("fact_id" in saved for saved in (save("cet1_minimum", "5.00", 0), save("capital_buffers", "4.00", 1), save("cet1_requirement", "9.00", 2)))
+    assert [(fact.item, fact.unit) for fact in store.facts(case.id)] == [("cet1_minimum", "percent"), ("capital_buffers", "percent"), ("cet1_requirement", "percent")]
+
+
 def test_net_investing_cash_is_refused_as_capital_spending(store, case):
     ctx = make_context(store, case)
     rows = "Net cash used in investing activities from continuing operations | (4,515,590) | (3,039,999)\nPurchase of property and equipment and land use rights | (4,610,594)"
