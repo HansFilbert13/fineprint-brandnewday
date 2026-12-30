@@ -141,7 +141,7 @@ These are plausible later goals. They are left out of version 1 so that the firs
 |---|---|
 |**Everyone**|Company; cut-off date (documents published later are not used; today by default); known concerns; files to include. Reports are in English|
 |**Lender**|Borrower type (large, SME, start-up or new business). **The loan is optional:** facility type, amount, currency and tenor; purpose; expected source of repayment; collateral or guarantor; the bank’s own ratio limits|
-|**Listed-equity investor**|Share price and its source; target price and probability for the bull, base and bear cases; expected dividends; holding period; style (growth, value or income); existing position; peers; what would rule the investment out|
+|**Listed-equity investor**|**The share price and target prices aren't asked for.** The agent finds the price, with its date, currency and source. Code works out a bear, base and bull value per share (A4.7). Asked, and optional: expected dividends; holding period; style (growth, value or income); existing position; peers; what would rule the investment out|
 |**Start-up investor**|Stage; proposed amount and valuation; sector; the main claims in the pitch deck; must-have conditions|
 
 ## 5. What the agent must research
@@ -188,7 +188,7 @@ That guidance also says collateral is secondary; the first consideration is the 
 |---|---|---|---|
 |**Growth drivers**|Revenue by segment and region, price and volume, orders, customer concentration|Does management’s story match segment numbers and peers?|A4.2|
 |**Earnings quality**|Margins, one-off items, accounting changes, cash flow against profit|Profit rising while operating cash falls is flagged|E1, E2, E3|
-|**Valuation**|Licensed or user-supplied price, share count, net debt, peer multiples|Current multiples against peers and history; key assumptions shown|A4.4 to A4.6|
+|**Valuation**|Share price that the agent finds, in its own currency, the exchange rate to the accounts' currency on that date, share count, net debt, peer multiples|Current multiples against peers and history; key assumptions shown|A4.4 to A4.6|
 |**Capital allocation**|Dividends, buybacks, acquisitions, share issues and dilution|Return on capital and dividend cover|E4, E5, E6, E7, E9|
 |**Governance**|Connected transactions, controlling-shareholder pledges, board independence, auditor|Minority-shareholder risk flags|E8; A11|
 |**Catalysts and counter-case**|Guidance, results dates, regulation, competitor moves, share suspension|Bull, base and bear cases with the evidence that would disprove each|A4.7|

@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Iterable
 
 from ..schemas import Fact
-from ..settings import figure_names
+from ..settings import config, figure_names
 
 SCALES = {"one": Decimal(1), "thousand": Decimal(1000), "million": Decimal(1000000), "billion": Decimal(1000000000)}
 TIER_ORDER = {"A": 0, "B": 1, "C": 2, "D": 3}
@@ -122,6 +122,8 @@ class History:
     chosen: dict[tuple[str, str], str] = field(default_factory=dict)  # (item, period label) -> fact ID
     notes: list[str] = field(default_factory=list)
     dates: dict[str, date] = field(default_factory=dict)  # item -> the date of the figure used in `current`
+    price_currencies: dict[str, str | None] = field(default_factory=dict)  # A price or an amount per share -> its own currency. None: the source doesn't say
+    closing: dict[str, list[tuple[date | None, Fig]]] = field(default_factory=dict)  # currency -> dated closing rates into the accounts' currency
 
     @property
     def before(self) -> Figures | None:
@@ -301,6 +303,9 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
     _newest_at_a_date(history, usable, choose)
     _part_years(history, usable)
     ends_of = {fact.id: fact.period_end for fact in usable}
+    currencies = {fact.id: code(fact.currency) for fact in usable}
+    history.price_currencies = {item: currencies.get(fig.facts[0]) for item, fig in history.current.values.items() if kinds[item]["kind"] == "price" and fig.facts}
+    history.closing = _closing_rates(usable, currency)
     history.dates = {item: ends_of[fig.facts[0]] for item, fig in history.current.values.items() if fig.facts and ends_of.get(fig.facts[0])}
     return history
 
@@ -495,16 +500,60 @@ def _runway_figures(history: History, usable: list[Fact], choose) -> None:
     values["cash_balance"] = values["cash_balance"].noted("The cash is newer than the burn, because no cash flow to that date was found")
 
 
+_SAME_CURRENCY = {"CNY": "RMB", "CNH": "RMB", "¥": "RMB", "HK$": "HKD", "US$": "USD", "$": "USD"}
+
+
+def code(currency: str | None) -> str | None:
+    """One name for each currency. CNY and RMB are the same money."""
+    name = (currency or "").strip().upper()
+    return _SAME_CURRENCY.get(name, name) or None
+
+
+def _closing_rates(facts: list[Fact], currency: str | None) -> dict[str, list[tuple[date | None, Fig]]]:
+    """Every closing rate into the accounts' currency, with its date. A price needs the one closest to its own day."""
+    found: dict[str, list[tuple[date | None, Fig]]] = {}
+    for fact in facts:
+        if fact.item == "fx_rate_closing":
+            for (other, _), rate in _rates([fact], currency).items():
+                found.setdefault(other, []).append((fact.period_end, rate))
+    return found
+
+
+def into_accounts(history: History, currency: str | None, day: date | None) -> Fig | None:
+    """How much of the accounts' currency one unit of another currency is worth. None if no rate is known: never 1 to 1 by default."""
+    theirs, ours = code(currency), code(history.current.currency)
+    if theirs is None:
+        return None
+    if theirs == ours:
+        return Fig(Decimal(1))
+    peg = Decimal(config()["usd_hkd_peg"])
+    if {theirs, ours} == {"HKD", "USD"}:
+        return Fig(1 / peg if theirs == "HKD" else peg, notes=(f"Converted from {theirs} to {ours} at {peg.normalize():f} HKD for 1 USD, which assumes that the peg holds",))
+
+    def closest(name: str) -> tuple[date | None, Fig] | None:
+        dated = history.closing.get(name, [])
+        return min(dated, key=lambda pair: abs((pair[0] - day).days) if pair[0] and day else 10**6, default=None)
+
+    found, words = closest(theirs), ""
+    twin = {"HKD": "USD", "USD": "HKD"}.get(theirs)
+    if found is None and twin and (other := closest(twin)):
+        found, words = (other[0], other[1] / peg if theirs == "HKD" else other[1] * peg), f", worked out from the {twin} rate and the peg"
+    if found is None:
+        return None
+    when, rate = found
+    return rate.noted(f"Converted from {theirs} to {ours} at {rate.value.quantize(Decimal('0.0001')).normalize():f}{words}{f', the rate of {when}' if when else ''}")
+
+
 def _rates(facts: list[Fact], currency: str | None) -> dict[tuple[str, str], Fig]:
     """Rates into the reporting currency. A pair is written BASE/QUOTE: HKD/RMB 0.92 means 1 HKD = 0.92 RMB."""
     rates: dict[tuple[str, str], Fig] = {}
     for fact in facts:
         if not fact.item.startswith("fx_rate_") or "/" not in (fact.text_value or ""):
             continue
-        base, quote = [part.strip().upper() for part in fact.text_value.split("/", 1)]
+        base, quote = [code(part) for part in fact.text_value.split("/", 1)]
         value, when = fact_amount(fact), fact.item.removeprefix("fx_rate_")
-        if value and quote == (currency or "").upper():
+        if value and quote == code(currency):
             rates.setdefault((base, when), Fig(value, (fact.id,)))
-        elif value and base == (currency or "").upper():
+        elif value and base == code(currency):
             rates.setdefault((quote, when), Fig(1 / value, (fact.id,)))
     return rates

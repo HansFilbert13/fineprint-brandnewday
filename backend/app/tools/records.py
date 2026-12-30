@@ -156,6 +156,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         if args.item == "net_profit" and ctx.case.company_type != "ordinary" and _is_shareholders_part(value, args.quote):
             args = args.model_copy(update={"item": "net_profit_attributable"})  # Total profit and the shareholders' part of it are two figures
             known = kinds["net_profit_attributable"]
+        if known and known["kind"] == "price" and not currency:
+            raise ToolProblem("Give the currency of this amount per share. A Hong Kong share is often priced in HKD while the company reports in RMB or USD")
         if args.item in _POSITIVE:
             value = value.lstrip("-")
         if args.item == "income_tax_expense":

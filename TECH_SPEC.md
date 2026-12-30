@@ -462,12 +462,14 @@ Follow A2.3. A question is **answered** when its status is `verified` or `single
 ### 7.7 Expected return for listed equity
 
 1. **Default:** code runs the DCF recipe in A4.7, with bear, base and bull cases weighted 25%, 50% and 25%. The rate is never below 8%.
-2. **If the user enters target prices and probabilities,** code uses them instead and says so in the report. The probabilities must add up to 100%.
+2. **The web app doesn't ask for a share price or target prices.** The request still accepts them. **If target prices and probabilities are sent,** code uses them instead and says so in the report. The probabilities must add up to 100%.
 3. **Compare the yearly return, after 0.217% trading costs, with the required return:** the cost of equity, but never below 8%.
 4. **Buy needs a second method** that agrees, such as peer multiples from at least four companies (A4.4). With one method the verdict is `hold`.
 5. **Banks and insurers** use fair price-to-book (A4.9).
 
-If the share price or the figures for both methods are missing, the verdict is `hold`, with `missing_information` set to true.
+6. **Currency.** A Hong Kong share is often priced in HKD while the company reports in RMB or USD. Code converts every amount from the accounts into the price's currency, with the closing rate nearest to the date of the price (`fx_rate_closing`). HKD and USD use the peg. RMB can also be worked out from the USD rate and the peg. It never assumes 1 to 1.
+
+If the share price, its currency, the exchange rate or the figures for both methods are missing, the verdict is `hold`, with `missing_information` set to true. If a share price is sent with a case, send `share_price_currency` too.
 
 ## 8. What each agent receives and returns
 

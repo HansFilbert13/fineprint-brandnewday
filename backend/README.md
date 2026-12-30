@@ -126,6 +126,7 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 - **K8** is read by code from the note on fair values: book value less fair value of the bonds held at cost. Bonds worth more than their book value hide no loss.
 - **A fact in words** has to be shown by its own quote. A model checks each one, and code moves it to the passage that shows it. If two models find no such passage, the fact is left out.
 - **Events that weren't over,** such as a planned share sale, are followed up in round 2. So are results and company statements that were saved only from news. The company's own figure then replaces the one from the news.
+- **A share price** is compared with the accounts only after a conversion into one currency. So are book value per share, earnings per share and dividends. Without a rate, the result is "Hold", marked as missing information, never 1 to 1.
 - **Total net profit** and the part that belongs to shareholders are two figures. A sentence that mixes them is refused.
 - **Two columns of prose** on a PDF page are read one after the other. Read straight across, no sentence could be quoted.
 - **A line of the liquidity coverage table** is never saved as wholesale funding, because it includes business customers' deposits.
@@ -167,7 +168,7 @@ The technical specification changed too: the verdict names (`no_lend_for_now`, `
 - **Web search costs credits.** A full run makes 20 to 30 searches, so about 50 Tavily credits at the default depth. When the plan has none left, a run goes on with stored documents and says so. `search_depth: basic` in `settings.yaml` halves the cost.
 - An SEC filing above 80 MB isn't read (`filing_mb`).
 - T3 doesn't yet leave out old debt that the new loan repays (A3.10, step 4), because nothing in the intake says how much that is. The result is too strict for a refinancing loan.
-- Listed equity needs a share price and either target prices or enough history for the default DCF. Without them the result is "Hold", marked as missing information, or "Sell".
+- Listed equity needs a share price with its currency, an exchange rate if the accounts are in another one, and either target prices or enough history for the default DCF. Without them the result is "Hold", marked as missing information, or "Sell".
 
 ## Choices made where the documents were open
 

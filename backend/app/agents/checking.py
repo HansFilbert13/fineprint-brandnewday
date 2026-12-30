@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from ..rules.compare import compare
 from ..rules.engine import has_loan_request, is_secured
-from ..rules.figures import same_company
+from ..rules.figures import code, same_company
 from ..rules.verdict import applies
 from ..data.quotes import find_quote, number_in_quote
 from ..schemas import Fact, Page, Question
@@ -326,6 +326,12 @@ def missing_key_figures(ctx: "Context") -> list[list[str]]:
     if quarterly_deposits(mine, case.as_of_date):
         saved.add("deposits_prior_quarter")
     missing = [group for group in groups if not saved & set(group)]
+    # A price in another currency than the accounts needs a rate. HKD and USD have the peg.
+    if case.goal == "equity" and "fx_rate_closing" not in saved and not case.intake.fx_to_reporting_currency:
+        priced = {code(fact.currency) for fact in mine if fact.item == "share_price"} | ({code(case.intake.share_price_currency)} if case.intake.share_price else set())
+        counted = {code(fact.currency) for fact in mine if fact.item in ("revenue", "net_profit", "total_equity")}
+        if (priced - {None}) and counted and not any(one == two or {one, two} == {"HKD", "USD"} for one in priced for two in counted):
+            missing.append(["fx_rate_closing"])
     # Operating profit gives an EBITDA too, but not the one that sets the level when the company publishes its own (TECH_SPEC 7.1).
     if case.company_type == "ordinary" and case.goal in ("lender", "equity") and "adjusted_ebitda" not in saved and reconciliation_pages(ctx):
         missing.append(["adjusted_ebitda"])

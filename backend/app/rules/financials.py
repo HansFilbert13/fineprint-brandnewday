@@ -186,7 +186,8 @@ def _stability(history: History) -> Ratio:
         facts += left.facts
         if left.value < 0:
             now, before = get("latest_dividend_per_share"), get("dividend_per_share_prior_period")
-            cut = 1 - now.value / before.value if now and before and before.value > 0 else None
+            coins = {history.price_currencies.get(name) for name in ("latest_dividend_per_share", "dividend_per_share_prior_period")}
+            cut = 1 - now.value / before.value if now and before and before.value > 0 and len(coins) == 1 else None  # Never two currencies
             halved = cut is not None and cut >= config()["bank"]["dividend_cut_at_least"]
             levels.append("high" if halved else "warning")
             notes.append("The bank made a loss in its latest quarter" + (f" and cut its dividend by {(cut * 100).quantize(Decimal(1))}%" if cut and cut > 0 else "" if cut is not None else ". Whether it cut its dividend wasn't found"))
