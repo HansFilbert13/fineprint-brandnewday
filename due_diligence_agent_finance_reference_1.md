@@ -8,7 +8,7 @@ This file joins the investment workflow, the ratios, the warning levels and the 
 
 > **Not signed off yet.** An AI assistant compared the levels and rules with professional sources. No qualified person has approved them. Reviewers sign in part C. **Section C4 shows how well each part has been checked.**
 
-> **Rule version 7, frozen on 30 December 2026.** Rounds 1 to 4 ran 112 tests, and none of the four was clean. Hans approved every change up to version 5. Dixon approved the five fixes of version 6, and on 30 December 2026 told us that he and Hans approve the 27 changes of version 7 (C1). Frozen means no formula, level or decision rule changes without approval. It doesn't mean a qualified person has signed them off. Section C5 has the terms.
+> **Rule version 7, frozen on 30 December 2026.** Rounds 1 to 5 ran 142 tests, and none of the five was clean. Hans approved every change up to version 5. Dixon approved the five fixes of version 6, and on 30 December 2026 told us that he and Hans approve the 27 changes of version 7 (C1). Frozen means no formula, level or decision rule changes without approval. It doesn't mean a qualified person has signed them off. Section C5 has the terms.
 
 **What this file is ready for**
 
@@ -16,7 +16,7 @@ This file joins the investment workflow, the ratios, the warning levels and the 
 |---|---|---|
 | **Building the calculator and agent** | Yes, but keep every level easy to change | Hans confirms the five version 6 fixes (C1). The PRD, specification and build plan must match version 7 of this file |
 | **Internal testing and a labelled demo** | Yes | Say that the rules aren't signed off |
-| **Real lending or investment decisions** | **No** | **1.** Two clean test rounds in a row: the count is **zero** after four rounds. **2.** Two qualified reviewers' signatures (C2): an AI review is recorded, but no person has signed. **3.** The Listing Rules check by a person (C3): not started |
+| **Real lending or investment decisions** | **No** | **1.** Two clean test rounds in a row: the count is **zero** after five rounds. **2.** Two qualified reviewers' signatures (C2): an AI review is recorded, but no person has signed. **3.** The Listing Rules check by a person (C3): not started |
 
 ### Contents
 
@@ -1523,10 +1523,10 @@ The CET1 figure comes from the results call and the two AIA amounts from a summa
 
 ### A13.6 Formulas with no real test yet
 
-Updated after round 4.
+Updated after round 5.
 
 - **Lender:** L10, L12, L14, L15, and the bank statement method. T1 to T4 and L18 were tested on real SME accounts with invented loans, not on a real loan request. L19 is new in version 7
-- **Listed equity:** E8 (no pledge data was found) and the theoretical ex-rights price. No share has earned a Buy yet. Crystal International's figures would, once its audit opinion is read (test log, round 4)
+- **Listed equity:** E8 (no pledge data was found) and the theoretical ex-rights price. One share has earned a Buy: Bank of Communications, by a thin margin (test log, round 5). Crystal International's figures would too, once its audit opinion is read
 - **Start-up:** S3 with real customer data, M2 and M3. S9 is new in version 7
 - **Funds and alternatives:** tracking error, Sharpe, drawdown and IRR from cash flows. The information ratio was checked against one published figure (-1.49, ours -1.51 from rounded inputs)
 
@@ -1560,7 +1560,7 @@ HK$ million for New World Development (17.HK, year to 30 June 2024) [A81] and CL
 - CLP: (4,976 + 30,982 + 18,674) / (15,997 + 18,773 + 7,832 + 2,259)
 
 **What to know before using these**
-- **These cases shaped the new rules, so they don't prove them.** Rounds 1 to 4 tested the rules on other companies (test log), but no round was clean.
+- **These cases shaped the new rules, so they don't prove them.** Rounds 1 to 5 tested the rules on other companies (test log), but no round was clean.
 - New World's capital spending comes from a results call summary. Its perpetual coupon is the holders' share of profit. Its ordinary dividend is left out because the company paused it, and payments to minority shareholders were not found.
 - New World's tax is for the whole group, but its EBITDA is for continuing operations. This makes L16 slightly harsh.
 - CLP's L17 is only just above 1.2x, and its reports don't say whether the bank lines are committed.
@@ -1649,10 +1649,12 @@ Expected results under version 7. HSBC's uninsured deposits (K9) weren't checked
 **Team**
 - [ ] Decide if and when goals C, B, F, G and A are added
 - [x] Round 4 run on 29 new cases under version 6. Not a clean round
-- [ ] **Run round 5 on new companies** under version 7. Testing stops after two rounds in a row with no rule change, and the count is still zero. **Hans asked to be told if an instrument still fails after four rounds:** lending does, because of T3
+- [x] Round 5 run on 30 new cases under version 7. Not a clean round
+- [ ] **Decide the 16 rule changes from round 5,** numbers 95 to 110 ([review pack](finance_review_pack.md), section 1). None is applied yet
+- [ ] **Write version 8, rerun the earlier cases, then run round 6 on new companies.** Testing stops after two rounds in a row with no rule change, and the count is still zero. **Hans asked to be told if an instrument still fails after four rounds:** lending does
 - [x] A3.11 tested on six real SMEs with audited accounts (test log, version 6 rerun and round 4)
 - [ ] Test the bank statement method. No company publishes its bank statements, so this needs a real applicant or an invented one
-- [ ] Open Crystal International's 2023 annual report by hand, and check the audit opinion and share pledges. If both are clean, it is the first Buy
+- [ ] Open Crystal International's 2023 annual report by hand, and check the audit opinion and share pledges. If both are clean, it is a Buy
 - [ ] Find real test cases for section A13.6
 - [ ] Decide how to treat a new company set up by a strong group. Under A3.10 it gets No lend, because it is under 1 year old. **Suggested:** test the parent instead, if the parent signs a full guarantee
 - [ ] Decide which beta to use at a public offer. Until then, the best result is Invest with conditions (A5.4). **Suggested:** the industry average from Damodaran's January table, adjusted for the company's own debt. Oddity's return was 20% a year at an 8% rate and 4.5% at 11%, so this choice decides the result
@@ -2089,7 +2091,7 @@ Expected results under version 7. HSBC's uninsured deposits (K9) weren't checked
 
 Decide each group: approve, change or remove. **The [review pack](finance_review_pack.md) has a recommendation, the evidence and the weak points for each group.** Reviewer 2 is Dixon.
 
-**The first review was done by an AI assistant,** at Dixon's request. It isn't a qualified person, so its decisions are recommendations and don't fill a signature line below.
+**The first review was done by an AI assistant,** at Dixon's request. It isn't a qualified person, so its decisions are recommendations and don't fill a signature line below. It was done before round 5. The review pack shows which groups should change first because of that round.
 
 | Group | IDs | Pre-check result | AI review, 30 December 2026 | Reviewer 2 decision |
 |---|---|---|---|---|
