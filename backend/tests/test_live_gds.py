@@ -88,9 +88,10 @@ def test_gds_2025_lender_from_intake_to_export(server):
         (server.parent / f"gds.{kind}").write_bytes(file.content)
     (server.parent / "report.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    # Real SEC filings were read, not only XBRL figures.
-    filings = [source for source in data["sources"] if source["kind"] == "filing" and "sec.gov" in (source["url"] or "")]
-    assert filings and any(source["document_type"] == "results_announcement" for source in filings) and any(source["document_type"] == "annual_report" for source in filings)
+    # The real filings were read, not only XBRL figures: adjusted EBITDA is never in XBRL. It stands in the annual report and in the
+    # results announcement, so either one will do.
+    filings = {source["id"] for source in data["sources"] if source["kind"] == "filing" and "sec.gov" in (source["url"] or "") and source["document_type"] in ("annual_report", "results_announcement") and source["page_count"] > 5}
+    assert filings and any(fact["item"] == "adjusted_ebitda" and fact["document_id"] in filings for fact in data["facts"])
     ratios = {ratio["code"]: ratio for ratio in data["ratios"] if ratio["case_name"] == "base" and ratio["variant"] == "main"}
     print({code: ratios[code]["display"] for code in ratios if code.startswith("L")}, [(finding["severity"], finding["code"], finding["family"]) for finding in data["findings"]], data["verdict"], sep="\n", flush=True)
     assert data["verdict"]["verdict"] in ("lend_with_conditions", "no_lend_for_now")
