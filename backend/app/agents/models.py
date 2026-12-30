@@ -123,9 +123,12 @@ class Models:
             ctx.stop.wait(min(20, 2 ** (waits + 1)))
 
     def structured(self, ctx: "Context", agent: str, role: str, messages: list[dict[str, Any]], answer: type[Answer]) -> Answer:
-        """A JSON answer in a fixed format. The schema is in the prompt and checked here, because not every model obeys a schema setting."""
-        schema = json.dumps(answer.model_json_schema(), ensure_ascii=False)
-        messages = [*messages, {"role": "user", "content": f"Answer with one JSON object only, in exactly this format:\n{schema}"}]
+        """A JSON answer with fixed fields, checked here, because not every model obeys a schema setting.
+
+        The fields are described in plain words. Given a JSON schema, DeepSeek often sent the schema back instead of an answer.
+        """
+        fields = {name: f"{'true or false' if field.annotation is bool else 'text'}{'. ' + field.description if field.description else ''}" for name, field in answer.model_fields.items()}
+        messages = [*messages, {"role": "user", "content": f"Answer with one JSON object only. It has these fields, and each one holds your answer, not a description:\n{json.dumps(fields, ensure_ascii=False)}"}]
         for attempt in range(2):
             reply = self.ask(ctx, agent, role, messages, response_format={"type": "json_object"})
             try:

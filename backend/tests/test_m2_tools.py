@@ -340,6 +340,37 @@ def test_full_dates_in_english_and_chinese(text, day):
     assert [str(found) for found in full_dates(text)] == [day] and full_dates("30 June and 31 February 2026") == []
 
 
+AIRCRAFT = "As at 31 December 2025, the carrying amount of aircraft and vessels owned by the Group that have been pledged as collateral for liabilities due to banks was RMB19,793 million"
+
+
+@pytest.mark.parametrize("rule, quote, allowed", [
+    ("13.19", AIRCRAFT, False), ("A3.6-1", AIRCRAFT, False), ("A3.6-5", AIRCRAFT, False), ("13.25", AIRCRAFT, False),  # Seen live with ICBC: a "breach", and No lend
+    ("13.19", "The Company breached the financial covenants of its syndicated loan, and no waiver was obtained", True), ("A3.6-5", "公司未能支付到期票据,已构成违约", True),
+    ("13.25", "A winding-up petition was filed against the Company", True), ("audit_going_concern", "a material uncertainty that may cast doubt on going concern", True), ("lawsuit", "The Group is a defendant in ordinary legal proceedings", True),
+])
+def test_an_event_needs_words_that_say_it_happened(store, case, rule, quote, allowed):
+    ctx = make_context(store, case)
+    page = add_page(store, case, quote)
+    saved = call_tool(ctx, "legal", "save_fact", dict(question_id="COM-4", item="event_note", text_value="See the quote", event_rule=rule, page_id=page, quote=quote))
+    assert ("fact_id" in saved) is allowed, saved
+    assert allowed or "save the fact without event_rule" in saved["error"]
+
+
+def test_every_critical_event_has_its_words():
+    import re
+    from app.settings import event_rules
+    for code, rule in event_rules().items():
+        assert rule["severity"] != "critical" or re.compile(rule["words"]), code
+
+
+def test_bonds_already_in_capital_are_not_hidden_losses(store, case):
+    ctx = make_context(store, case)
+    rows = "(i) Changes in fair value of debt instruments measured at FVTOCI (32,558) 75,927\nUnrealised losses on bonds measured at amortised cost 12,000"
+    page = add_page(store, case, rows)
+    save = lambda value, row: call_tool(ctx, "financial", "save_fact", dict(question_id="LEN-3", item="unrealised_bond_losses", value=value, currency="RMB", scale="million", period_end="2025-12-31", page_id=page, quote=rows.split("\n")[row]))  # noqa: E731
+    assert "held at cost" in save("32,558", 0)["error"] and "fact_id" in save("12,000", 1)
+
+
 def test_a_dated_name_is_the_same_figure(store, case):
     """Seen live: cost_to_income_fy2025 wasn't known, so the ratio used the nine-month figure."""
     ctx = make_context(store, case)

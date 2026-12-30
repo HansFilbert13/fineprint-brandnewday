@@ -11,6 +11,7 @@ import pytest
 from app.agents.common import PROMPTS, looks_like_orders
 from app.agents.context import Context, Progress, Services
 from app.agents.graph import run_case
+from app.agents.models import ModelFailed
 from app.agents.scope import hkex_code, in_scope
 from app.agents.writing import run_verification, unproven_numbers
 from app.data.store import new_id
@@ -271,6 +272,61 @@ def test_a_table_that_code_cannot_read_goes_to_round_2_with_its_page(store):
 def test_the_latest_quarter_that_should_be_out(day, now, before):
     from app.agents.research import latest_quarter
     assert tuple(str(end) for end in latest_quarter(date.fromisoformat(day))) == (now, before)
+
+
+def test_an_old_quarter_is_not_the_latest_one(store):
+    """Seen live with ICBC: the fourth quarter of 2025 and deposits of a year before counted as found, so nobody looked again."""
+    from app.agents.checking import missing_key_figures
+    from .test_m2_tools import add_page
+    case = store.add_case(make_case(as_of=date(2026, 12, 30)).model_copy(update={"company_type": "bank"}))
+    store.set_questions(case.id, make_questions("lender"))
+    page, ctx = add_page(store, case, "Row 98,654 34,836,973 37,311,778 111,803 39,753,110 39,173,265"), make_context(store, case)
+    save = lambda item, value, end, start=None: call_tool(ctx, "financial", "save_fact", dict(question_id="LEN-2", item=item, value=value, currency="RMB", scale="million", period_start=start, period_end=end, page_id=page, quote="Row 98,654 34,836,973 37,311,778 111,803 39,753,110 39,173,265"))  # noqa: E731
+    waiting = lambda: {group[0] for group in missing_key_figures(ctx)} & {"latest_quarter_profit", "deposits_change_quarter"}  # noqa: E731
+    save("latest_quarter_profit", "98,654", "2025-12-31", "2025-10-01"), save("deposits", "37,311,778", "2025-12-31"), save("deposits_prior_quarter", "34,836,973", "2024-12-31")
+    assert waiting() == {"latest_quarter_profit", "deposits_change_quarter"}
+    save("latest_quarter_profit", "111,803", "2026-09-30", "2026-07-01"), save("deposits", "39,753,110", "2026-09-30")
+    assert waiting() == {"deposits_change_quarter"}
+    save("deposits", "39,173,265", "2026-06-30")
+    assert waiting() == set()
+
+
+def test_a_format_that_fails_twice_goes_to_another_model(store):
+    """Seen live: the checker sent the schema back twice, so an event that never happened still counted, and ICBC got No lend."""
+    from app.agents.checking import EventCheck, confirm_events
+    from .test_m2_tools import add_page
+    case = store.add_case(make_case())
+    store.set_questions(case.id, make_questions("lender"))
+    asked = []
+
+    class Checker:
+        def structured(self, ctx, agent, role, messages, answer):
+            asked.append(role)
+            if role == "check":
+                raise ModelFailed("wrong format twice")
+            return EventCheck(happened=False, about_this_company=True, reason="Only a risk")
+
+    page = add_page(store, case, "A breach of the loan could let the lender demand repayment")
+    ctx = make_context(store, case, models=Checker())
+    assert "fact_id" in call_tool(ctx, "legal", "save_fact", dict(question_id="LEN-5", item="loan_risk", text_value="A risk", event_rule="13.19", page_id=page, quote="A breach of the loan could let the lender demand repayment"))
+    confirm_events(ctx)
+    assert asked == ["check", "research"] and store.facts(case.id)[0].event_rule is None
+
+
+def test_the_answer_format_is_asked_for_in_plain_words():
+    from app.agents.checking import EventCheck
+    from app.agents.models import Models
+    seen = []
+
+    class Plain(Models):
+        def __init__(self): pass
+        def ask(self, ctx, agent, role, messages, **options):
+            seen.append(messages[-1]["content"])
+            return Reply(text='{"happened": "false", "about_this_company": "true", "reason": "Only a pledge"}')
+
+    answer = Plain().structured(None, "event_checker", "check", [], EventCheck)
+    assert answer.happened is False and answer.about_this_company is True
+    assert "properties" not in seen[0] and '"type"' not in seen[0] and "true or false" in seen[0]
 
 
 def test_code_adds_the_deposits_of_the_quarter_before(store):

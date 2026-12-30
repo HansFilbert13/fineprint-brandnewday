@@ -128,7 +128,7 @@ def test_a_bank_is_tested_with_bank_ratios(tmp_path):
     assert data["verdict"]["rule_reasons"] == ["K1 can't be calculated"]
     asked_for = " ".join(gap["request"] for gap in data["gaps"])
     # After the second look, the user is asked for each figure once, in plain words and without the advice for the researchers.
-    assert asked_for.count("own CET1 requirement with all its buffers") == 1 and "profit or loss of the latest quarter" in asked_for
+    assert asked_for.count("own CET1 requirement with all its buffers") == 1 and "profit or loss of the newest quarter" in asked_for
     assert "cet1_minimum" not in asked_for and "only if the bank" not in asked_for
 
 

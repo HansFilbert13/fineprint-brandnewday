@@ -125,7 +125,7 @@ figures:
   total_loans: {kind: balance, text: "All loans to customers, before allowances, from the same table as the impaired loans"}
   cost_to_income: {kind: rate, highest_as_ratio: 3, text: "Reported cost-to-income ratio"}
   return_on_equity: {kind: rate, highest_as_ratio: 1, text: "Return on equity"}
-  latest_quarter_profit: {kind: flow, text: "Net profit or loss of the latest quarter. A loss is negative. If the bank reports only every six months, the latest half-year"}
+  latest_quarter_profit: {kind: flow, text: "Net profit or loss of the newest quarter published by the cut-off date. A loss is negative. If the bank reports only every six months, the latest half-year"}
   latest_quarter_one_off_gains: {kind: flow, text: "One-off gains inside the latest quarter's profit, after tax"}
   latest_dividend_per_share: {kind: price, text: "Ordinary dividend per share for the latest quarter or half-year. 0 if it was cancelled"}
   dividend_per_share_prior_period: {kind: price, text: "The last ordinary dividend per share before that, for the same kind of period"}
@@ -133,7 +133,7 @@ figures:
   deposits_prior_quarter: {kind: balance, text: "Total customer deposits one quarter earlier"}
   deposits_change_quarter: {kind: rate, highest_as_ratio: 1, text: "Change in customer deposits in the latest quarter, such as -0.06, only if the bank states it"}
   large_withdrawal_confirmed: {kind: text, text: "yes, if the bank or its regulator confirmed a large withdrawal"}
-  unrealised_bond_losses: {kind: balance, text: "Unrealised losses on bonds held at cost, as a positive number"}
+  unrealised_bond_losses: {kind: balance, text: "Unrealised losses on bonds held at cost (amortised cost, held to maturity), as a positive number: their book value less their fair value. Not bonds at fair value through other comprehensive income, whose losses are already in capital"}
   uninsured_deposits: {kind: balance, text: "Deposits above the deposit protection limit"}
   uninsured_deposits_share: {kind: rate, highest_as_ratio: 1, text: "Uninsured deposits / total deposits, if the bank states the share"}
   solvency_ratio: {kind: rate, highest_as_ratio: 3, text: "Insurer: capital base / prescribed capital amount"}

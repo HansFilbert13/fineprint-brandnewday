@@ -104,6 +104,10 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         raise ToolProblem(f"Unknown event code {args.event_rule}. Use one of: {', '.join(event_rules())}")
     if known and args.item.startswith("covenant_m") and args.period_end is None:
         raise ToolProblem("Give period_end, the loan's final repayment date. If the loan has been repaid or its end date isn't known, don't save its covenant as a figure")
+    if args.event_rule and (words := event_rules()[args.event_rule].get("words")) and not re.search(words, args.quote, re.I):
+        raise ToolProblem(f"The quote doesn't say that this happened: {event_rules()[args.event_rule]['text']}. Quote the words that do. If the page doesn't have them, save the fact without event_rule")
+    if args.item == "unrealised_bond_losses" and re.search(r"FVT?OCI|other comprehensive income|其他综合收益|其他綜合收益", args.quote, re.I):
+        raise ToolProblem("These bonds are already at fair value in capital. This figure is for bonds held at cost: their book value less their fair value. If that isn't shown, report a gap")
     if args.event_rule and known:
         raise ToolProblem(f"{args.item} is a figure, not an event. Leave event_rule out. If the event really happened, save it as a separate fact in words")
     if _UNFINISHED.search(args.text_value or ""):

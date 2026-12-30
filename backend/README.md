@@ -90,7 +90,7 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 - **Adjusted EBITDA**, which sets L3, L4 and the core tests when a company publishes it, is read by code from the company's own reconciliation table if the researchers miss it. The column is found by the year's depreciation and net profit.
 - **One date for the balance sheet.** Figures from two dates are never mixed, and one stray figure can't change which year the accounts are for. A start-up's runway uses its newest cash, with the prepaid money and the burn of the same date.
 - **Covenants** count only while their loan is shown to be outstanding.
-- **Warning events** are read by a second model before they count. A risk factor or "in compliance" isn't an event.
+- **Warning events** need a quote that says so: a "breach" has to mention a breach, a default or a waiver. A second model then reads each passage before it counts, and another one steps in if that answer can't be used. A risk factor or "in compliance" isn't an event.
 - **A percentage** is never saved as an amount, and an unfinished note is never saved as a fact. "Cost efficiency ratio (%) | 50.2" is 50.2%, not 5,020%.
 - **A tax charge** printed in brackets stays a charge. Read as a credit, it would add to the cash that repays a loan. A real tax credit isn't counted as cash either.
 - **Pre-tax profit** is net profit + tax where the reported line leaves out associates, as in A13.1.
