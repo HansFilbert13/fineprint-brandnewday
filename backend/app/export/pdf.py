@@ -15,7 +15,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from reportlab.platypus import Table as PdfTable
 from reportlab.platypus import TableStyle
 
-from .content import Content, Table
+from .content import Content, Table, short
 
 _CJK = re.compile(r"[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f]+")
 _CHINESE = "MSung-Light"
@@ -37,14 +37,17 @@ def make_pdf(content: Content) -> bytes:
     small.textColor = colors.HexColor("#5b6770")
     head = style("head", fontSize=7.5, leading=9.5, fontName="Helvetica-Bold")
     title, heading, caption = style("title", fontSize=19, leading=24, fontName="Helvetica-Bold"), style("heading", fontSize=13, leading=17, fontName="Helvetica-Bold", spaceBefore=12, spaceAfter=6, keepWithNext=1), style("caption", fontSize=9, leading=12, fontName="Helvetica-Bold", spaceBefore=6, spaceAfter=3, keepWithNext=1)
-    width = A4[0] - 36 * mm - 12  # The frame's own padding
+    width, page_height = A4[0] - 36 * mm - 12, A4[1] - 36 * mm - 12  # The frame's own padding
 
     def table(source: Table) -> PdfTable:
         total = sum(source.widths)
-        rows = [[Paragraph(_words(text), head) for text in source.heading]] + [[Paragraph(_words(text[:1800]), cell) for text in row] for row in source.rows]
-        made = PdfTable(rows, colWidths=[width * part / total for part in source.widths], repeatRows=1, splitInRow=1)
+        rows = [[Paragraph(_words(text), head) for text in source.heading]] + [[Paragraph(_words(short(text, 1800)), cell) for text in row] for row in source.rows]
+        made = PdfTable(rows, colWidths=[width * part / total for part in source.widths], repeatRows=1, splitInRow=0)
         made.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.4, _LINE), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef2f5")), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
                                   ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
+        # A row moves to the next page whole. Only one that is taller than a page has to be split.
+        made.wrap(width, page_height)
+        made.splitInRow = int(max(made._rowHeights[1:], default=0) + made._rowHeights[0] > page_height)
         return made
 
     story = [Paragraph(_words(content.company), title), Paragraph(_words(content.title), body), Spacer(1, 6), Paragraph(_words(f"Draft verdict: {content.verdict}"), heading), *(Paragraph(f"<b>{_words(name)}:</b> {_words(value)}", body) for name, value in content.facts)]

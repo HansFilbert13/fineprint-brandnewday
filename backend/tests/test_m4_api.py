@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import re
 import tempfile
 import time
 
@@ -72,6 +73,32 @@ def exported(client, headers, case_id) -> dict[str, str]:
     document = docx.Document(io.BytesIO(word.content))
     words = "\n".join([document.sections[0].header.paragraphs[0].text, *(line.text for line in document.paragraphs), *(cell.text for table in document.tables for row in table.rows for cell in row.cells), document.sections[0].footer.paragraphs[0].text])
     return {"pdf": "\n".join(pages), "docx": words, "pages": pages, "name": pdf.headers["content-disposition"]}
+
+
+@pytest.mark.parametrize("words, widths, whole", [(60, [9, 42, 13, 36], True), (150, [9, 42, 13, 36], True), (340, [30, 30, 30, 10], False)])  # The last one is taller than a page
+def test_a_table_row_is_not_split_across_two_pages(words, widths, whole):
+    from app.export.content import Block, Content, Table
+    from app.export.pdf import make_pdf
+    rows = [[f"LEN-{number}", "A question", "Verified", f"start{number} " + "word " * words + f"end{number}"] for number in range(1, 16)]
+    content = Content("Report", "Example", None, "footer", "Hold", [], [Block("7. Coverage", tables=[("", Table(["ID", "Question", "Status", "What to ask for"], rows, widths))])])
+    with pdfplumber.open(io.BytesIO(make_pdf(content))) as opened:
+        pages = [page.extract_text() for page in opened.pages]
+    joined = "".join("".join(pages).split())
+    assert all(f"start{number}" in joined and f"end{number}" in joined for number in range(1, 16))
+    assert joined.count("word") >= 15 * words - len(pages)  # Nothing is lost. One word can stand on both sides of a page break
+    for page in (page for page in pages if "start" in page):
+        assert not whole or page.count("What to ask for") == 1  # The heading once on each page
+        for number in range(1, 16):
+            assert not whole or (f"start{number} " in page) == (re.search(rf"end{number}\b", page) is not None)
+
+
+def test_long_text_in_an_export_is_cut_between_words():
+    from app.export.content import short
+    text = "Provide the internal top-20 counterparty list, or the large-exposure return, for the latest quarter"
+    assert short(text, 200) == text
+    assert short(text, 70) == "Provide the internal top-20 counterparty list, or the large-exposure …"
+    assert short(text, 66) == "Provide the internal top-20 counterparty list, or the …"  # Never "large-exposu"
+    assert short("x" * 30 + ", more words", 31) == "x" * 30 + " …"
 
 
 def test_a_decision_that_waits_for_information_says_so(tmp_path):

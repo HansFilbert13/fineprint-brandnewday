@@ -41,6 +41,11 @@ class Content:
     blocks: list[Block]
 
 
+def short(text: str, most: int) -> str:
+    """Cut between two words, with a mark that something was left out."""
+    return text if len(text) <= most else text[:most].rsplit(None, 1)[0].rstrip(" ,;:") + " …"
+
+
 def build(data: "ReportView") -> Content:
     case, report, verdict, labels = data.case, data.report, data.verdict, config()["labels"]
     reviewed = report.state == "reviewed"
@@ -77,14 +82,14 @@ def build(data: "ReportView") -> Content:
             facts, claims, rank = {fact.id: fact for fact in data.facts}, {claim.id: claim for claim in data.claims}, {"critical": 0, "high": 1, "medium": 2, "low": 3, None: 4}
             rows = []
             for conflict in sorted(data.conflicts, key=lambda conflict: rank[conflict.severity]):
-                passages = [f"{facts[item].quote[:260]} ({numbers[item]}, {facts[item].published_on or 'no date'})" for item in conflict.fact_ids if item in facts] + [f"{claims[item].quote[:260]} (claim)" for item in conflict.claim_ids if item in claims]
+                passages = [f"{short(facts[item].quote, 260)} ({numbers[item]}, {facts[item].published_on or 'no date'})" for item in conflict.fact_ids if item in facts] + [f"{short(claims[item].quote, 260)} (claim)" for item in conflict.claim_ids if item in claims]
                 rows.append([(conflict.severity or "None").capitalize(), passages[0] if passages else "", "\n".join(passages[1:]), conflict.likely_explanation, conflict.settling_action])
             block.tables.append(("Both passages side by side", Table(["Severity", "First passage", "Second passage", "Likely explanation", "What would settle it"], rows, [9, 26, 26, 21, 18])))
         if section.key == "actions" and section.actions:
             rows = [[action.what, action.why, action.owner, action.when] for index, action in enumerate(section.actions) if f"actions:{index}" not in rejected]
             block.tables.append(("", Table(["What to do", "Why", "Who", "When"], rows, [40, 28, 16, 16])))
         if section.key == "coverage":
-            asked = {question.id: "; ".join(gap.request for gap in data.gaps if gap.question_id == question.id)[:300] for question in data.coverage}
+            asked = {question.id: short("; ".join(gap.request for gap in data.gaps if gap.question_id == question.id), 700) for question in data.coverage}
             block.tables.append(("", Table(["ID", "Question", "Status", "What to ask for"], [[question.id + (" *" if question.critical else ""), question.text, _STATUS[question.status], asked[question.id] or "–"] for question in data.coverage], [9, 42, 13, 36])))
             block.paragraphs.append(("* Critical questions decide the confidence.", ""))
         if section.key == "sources":
@@ -96,7 +101,7 @@ def build(data: "ReportView") -> Content:
     if data.claims:
         rows = [[claim.label.capitalize(), claim.text, claim.reason or "–"] for claim in data.claims]
         blocks[2].tables.append(("Claims tested", Table(["Result", "Claim", "Reason"], rows, [14, 48, 38])))
-    changes = [[f"{review.time:%Y-%m-%d %H:%M}", review.reviewer, f"{review.action} {review.target_type}", str(review.before if review.before is not None else "–")[:160], str(review.after if review.after is not None else "–")[:160], review.reason or "–"] for review in data.reviews]
+    changes = [[f"{review.time:%Y-%m-%d %H:%M}", review.reviewer, f"{review.action} {review.target_type}", short(str(review.before if review.before is not None else "–"), 160), short(str(review.after if review.after is not None else "–"), 160), review.reason or "–"] for review in data.reviews]
     if changes:
         blocks.append(Block("Review record", tables=[("", Table(["Time (UTC)", "Reviewer", "Action", "Before", "After", "Reason"], changes, [14, 12, 14, 21, 21, 18]))]))
     finished = next((review for review in reversed(data.reviews) if review.reason == "Review finished"), None)
