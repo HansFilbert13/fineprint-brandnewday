@@ -10,17 +10,17 @@ This prepares the sign-off in sections C2 and C3 of the [finance reference](due_
 
 | What is missing | Where it stands | Who |
 |---|---|---|
-| **Two clean test rounds in a row** | Zero after five rounds | Tests, after the 16 decisions below |
+| **Two clean test rounds in a row** | Zero after five rounds | Tests, after the 17 decisions below |
 | **Two qualified reviewers' signatures** | An AI review is recorded in C2. No person has signed | Reviewer 1: a qualified person is still needed. Reviewer 2: Dixon |
 | **The Listing Rules check** | Not started | A person, by hand. HKEX's terms don't allow automated access |
 
 **Reviewer 1:** Dixon asked the AI assistant to do the first review. Its decisions are in C2 and are marked as an AI review. They don't replace a qualified person, such as a finance lecturer or a bank credit analyst.
 
-**Order of work:** decide the 16 changes, write version 8, rerun the earlier cases, then run rounds 6 and 7. Sign only if both are clean. If one isn't, the count starts again. Signing first means signing rules that will change.
+**Order of work:** decide the 17 changes, write version 8, rerun the earlier cases, then run rounds 6 and 7. Sign only if both are clean. If one isn't, the count starts again. Signing first means signing rules that will change.
 
-## 1. Sixteen decisions from round 5
+## 1. Seventeen decisions from round 5
 
-Approve or reject them together, because **every rule change means that testing starts again.** The exact wording is in the [test log](test_log.md), under "Proposed rule changes, not applied". Numbers 95 to 102 matter most: without them, the same case can get two answers, or a wrong one.
+Approve or reject them together, because **every rule change means that testing starts again.** The exact wording is in the [test log](test_log.md), under "Proposed rule changes, not applied". Numbers 95 to 102 matter most: without them, the same case can get two answers, or a wrong one. In the table, "None" means that no round 5 decision changes and no earlier change is known. For 104, 108, 109 and 110, some earlier cases weren't recalculated.
 
 | # | Proposed change | Recommendation | What it changes | Your decision |
 |---|---|---|---|---|
@@ -36,12 +36,13 @@ Approve or reject them together, because **every rule change means that testing 
 | **104** | "Debt due" means the same in L1, L5, L17 and T3, and rent is counted once | **Approve** | None | |
 | **105** | Cash tax means tax paid. If the full tax bill would fail the test, ask for proof that it is paid | **Approve.** Stricter | Cre8 gets one more condition | |
 | **106** | T3 is shown again without one-time income and sales to the owner's side | **Approve.** Stricter | Clearer conditions for Hang Feng and Uptrend | |
-| **107** | How to take buyers' deposits out of a developer's cash | **Approve.** Simpler versions would have let Country Garden through | None | |
+| **107** | How to take buyers' deposits out of a developer's cash | **Approve.** One simpler version would have let Country Garden through. The other would have pushed Sun Hung Kai's L17 below 1.00x | None | |
 | **108** | Money drawn from bank lines costs interest and must last as long as the loan | **Approve.** Stricter | None | |
 | **109** | Write-downs of buildings and goodwill come out of EBITDA | **Approve.** Looser. Stock write-downs stay in | None | |
 | **110** | Which beta to use for unlisted banks and for companies listed elsewhere | **Approve** | None | |
+| **111** | T3 tests only loan lengths that both T1 and T2 allow | **Approve.** The current words could allow a loan that is too long | None | |
 
-The log also has 16 wording corrections that write down what the rules already mean. They change no round 5 decision.
+The log also has 16 wording corrections. Most write down what the rules already mean or how the tests were done. Some settle a point that the rules leave open, and one adds a search step. They change no round 5 decision, but they need approval too.
 
 **Two older questions**
 
@@ -58,30 +59,34 @@ Dixon approved the five fixes. These details were chosen while writing them, and
 |---|---|---|---|
 | L18 sits in the Working capital family | **Approve** | It measures the same weakness as L12 | |
 | L5 also uses the agreed schedule | **Approve** | Otherwise L5 and L17 would count different debt | |
-| The full loan counts after a missed payment, or with no schedule | **Approve, together with 69** | Masonglory and Advance JV | |
+| The full loan counts after a missed payment, or with no schedule | **Approve.** Fix 69 is already in version 7 | Masonglory and Advance JV | |
 | One year of cash flow can't make L18 High | **Approve** | The High level needs two years | |
 | One-off losses stay in K6 and K7 | **Approve** | Cautious: HSBC would look better without them | |
 | Banks that report every six months use the latest half-year | **Approve** | Hong Kong banks: Dah Sing, Bank of East Asia, Chong Hing, Nanyang | |
+
+**Version 7 also has details that nobody has approved in their exact form.** C1 lists them, and they need a decision too: the numbers L19 and S9 and their families, no Warning level for L19, an owner's loan that doesn't change the core test is only listed as a risk, and ROE in K6, N3 and fair price-to-book leaves out other equity instruments and the payments on them.
 
 ## 3. Recommendations for section C2
 
 | Group | IDs | Recommendation | Evidence and weak points |
 |---|---|---|---|
-| **Benchmark found** | L1 to L5, L8 to L10, L13 to L15, L17 | **Approve L1 to L5, L8, L9, L13 and L17. Approve L10, L14 and L15 as levels only** | Used on more than 20 borrowers. L5, L8 and L9 come from rules for mainland developers, so they are strict for companies with little equity: HKT reaches 105% and Samsonite 104%. **L10, L14 and L15 have no real test** |
+| **Benchmark found** | L1 to L5, L8 to L10, L13 to L15, L17 | **Approve L1 to L5, L8, L9, L13 and L17. Approve L10, L14 and L15 as levels only** | Used on more than 20 borrowers. L5, L8 and L9 come from rules for mainland developers, so they are strict for companies with little equity: HKT reaches 105% and Samsonite 104%. **L10 has no real test, and L14 and L15 were worked out for only a few companies in round 5.** L9 counts customers' prepayments as debt, which made ChowChow Cloud High. Nobody has read the rule behind the 70% line at its source |
 | **Benchmark found** | E1, E6, S1 to S3 | **Approve** | S3 has no test with real customer data |
-| **Benchmark found** | C2, B1, B2, B5, F3, F5, A1, A3 | **Approve** | B1 uses long-run default rates, not today's. F5's level comes from US funds |
+| **Benchmark found** | C2, B1, B2, B3 (as L5), B5, F3, F5, A1, A3 | **Approve** | B1 uses long-run default rates, not today's. F5's level comes from US funds |
 | **Benchmark found** | K1 to K3, K5, N1, N2 | **Approve** | N1 fits Hong Kong's scale. A foreign insurer must be read on its own: Manulife's 136% is well above Canada's 100% target |
 | **From the arithmetic** | L16, E4, E5, E9, B1, K6, K7 (loss for the year), N3, M4, A5 | **Approve. Change K6 and K7 as in 95** | Together, L16 and L17 rejected the clearly failing borrowers: Country Garden, New World, Emperor and Green Circle. **They don't separate the middle.** In round 4, Shui On, Swire, JM Group and Chow Tai Fook all failed L17 only. T3 decided between them. Version 7 changed T3 (72), and VSTECS shows that it still needs 96 |
-| **No benchmark** | L18, L19, K7 (quarterly loss) | **Approve, and keep testing** | L19 flagged GreenVector and Uptrend. L18 flagged Masonglory and Advance JV. The K7 test fires on two banks: New York Community Bancorp, which it was written for, and Credit Suisse, which was already High. Eight others pass. Hang Seng and Silicon Valley Bank weren't checked |
+| **No benchmark** | L18, L19, K7 (quarterly loss) | **Approve, and keep testing** | L19 flagged GreenVector and Uptrend. L18 flagged Masonglory and Advance JV. The K7 test fires on two banks: New York Community Bancorp, which it was written for, and Credit Suisse, which was already High. Eight others passed up to round 4. In round 5, China CITIC Bank International, Comerica and Bank of Communications passed too. Public Bank (Hong Kong) lost money in its latest half-year, but its K7 was already High for the yearly loss. Hang Seng and Silicon Valley Bank weren't checked |
 | **No benchmark** | K7 (deposit levels) | **Approve** | Western Alliance lost 11% in the quarter its shares fell 65%. Credit Suisse also lost deposits fast |
-| **No benchmark** | L6, L7, L11, L12, trend flag | **Keep capped at Warning** | L6 and L7 fire often and rarely matter alone. **L12 has no recorded test,** and the trend flag is barely tested |
-| **No benchmark** | K4, K8, K9, S7, S8, F1, F4, F6, G1, G3, A2 | **Approve.** Fix 73 worked for Comerica | Each flagged at least one real case, but S7 and S8 rest on one company each |
-| **No benchmark** | E2, E3, E7, E8, S4 to S6, S9 | **Keep capped at Warning** | No evidence strong enough for High. E8 has never been found in a public document |
+| **No benchmark** | L6, L7, L11, L12, trend flag | **Keep capped at Warning** | L6 and L7 fire often and rarely matter alone. **L12 was worked out for five borrowers in round 5,** and it can jump from a tiny base (Pacific Basin, 1.0 to 5.0 days), and the trend flag is barely tested |
+| **No benchmark** | K4, K8, K9, S7, S8, F1, F4, F6, G1, G3, A2 | **Approve.** Fix 73 worked for Comerica | Each flagged at least one real case, except G3, which was Healthy in every test. Its level rests on past gold prices only. S7 and S8 rest on one company each |
+| **No benchmark** | E2, E3, E7, E8, S4 to S6, S9 | **Keep capped at Warning** | No evidence strong enough for High. E8 was found only once: Bank of Communications' largest holders had pledged no shares |
 | **No benchmark** | C1, C3, B4, F2, G2, A4, REIT 40% line | **Keep capped at Warning** | Only useful as flags |
 | **Our own rules** | A2.2 to A2.6 | **Change first: 97, 99, 100 and 102.** Then approve | In 9 of the 30 round 5 cases, two careful readers could reach different decisions. Five of these come from the news list in A2.5 |
 | **Our own rules** | A3.4, A3.5 | **Approve** | Recheck A3.4 after 15 January 2027 |
+| **Our own rules** | A3.2, the notes in A3.3 | **Change first: 103 to 107 and 109.** Then approve for testing | Round 5 showed that debt due, cash tax, related sales and buyers' deposits weren't clearly defined |
+| **Our own rules** | A4.4 peer rules, A4.9 fair price-to-book, A10.2 for funds that never close | **Change A10.2 first, as in 102.** Then approve for testing | Fair price-to-book gives very high values for mainland banks: HK$18.76 for Bank of Communications, against a price of HK$6.96 |
 | **Our own rules** | A3.10, A3.11 | **Change first: 96, 98, 106 and 108.** Then approve | T3 is the weakest rule in the file. The SME line of HK$500 million is now confirmed in law |
-| **Our own rules** | A4.7 recipe | **Approve for Hold and Sell. Not proven for Buy** | 18 shares, or 19 with ZhongAn, and one Buy: Bank of Communications, +7.3% in a year, with a thin margin. Five Holds were clearly too cautious: Pop Mart (+433% in a year), Crystal (+93%), Tencent (+80%), Stella (+47%) and BOC Hong Kong (+36%). BOC Hong Kong used price-to-book, not this recipe |
+| **Our own rules** | A4.7 recipe | **Approve for Hold and Sell. Not proven for Buy** | 18 shares, or 19 with ZhongAn, and one Buy: Bank of Communications, +7.3% in a year, with a thin margin. Five Holds were clearly too cautious: Pop Mart (+433% in a year), Crystal (+93%), Tencent (+80%), Stella (+47%) and BOC Hong Kong (+36%). BOC Hong Kong and Bank of Communications used price-to-book, not this recipe, so the recipe itself has produced no Buy yet |
 | **Our own rules** | A5.4 | **Approve, with 56 and 101** | Every public offer ends at conditions or worse until a beta rule exists |
 
 **How far these recommendations go.** They rest on public documents, mostly for companies whose later history is known. A good result can also be luck. They don't replace your own judgement.

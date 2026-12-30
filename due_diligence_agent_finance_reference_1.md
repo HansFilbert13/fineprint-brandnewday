@@ -933,7 +933,7 @@ Debt is a bank's raw material and claims are an insurer's, so normal debt ratios
 - **One-off gains in K6 and K7:** take them out after tax, such as a gain on buying another bank or selling a business. One-off losses stay in. Show the reported figure as well.
 - **Latest quarter in K7:** if the bank reports only every six months, use the latest half-year. The latest half-year is also used for deposits, with the same 5% and 10% lines. Compare the dividend with the last ordinary dividend for the same kind of period.
 - **For K1, the legal minimum in the core test is 4.5%,** without buffers. Between 4.5% and the bank's own requirement, K1 is High, but the core test doesn't fail.
-- **If K2 or K3 doesn't apply to a bank,** say so. It isn't a failure, but the report must show K8 and K9 in their place.
+- **If K2 or K3 doesn't apply to a bank,** say so. That alone isn't a failure, but the report must also show K8 and K9. A smaller bank must still meet the ratios that take the place of K2 and K3 (see above).
 - **Valuation:** a bank whose ROE is below its cost of equity normally deserves a price below book value. A low P/B alone isn't cheap. Use this for banks and insurers as shares: (S)
 
 $$\text{Fair price-to-book} = \frac{\text{ROE} - g}{\text{Cost of equity} - g} \qquad \text{Value per share} = \text{Fair price-to-book} \times \text{Book value per share}$$
@@ -1444,7 +1444,7 @@ Every value below comes from a real published document. Demo cases are in Append
 | Net debt with all leases | 31,904.5 + 1,313.6 | 33,218.1 | n/a |
 | **L1**, estimate | (5,403.5 - 469.7 tax expense - 3,459.3) / (1,634.9 + 3,648.9) | 0.28x | High |
 | **L1**, without maintenance capex | (5,403.5 - 469.7) / (1,634.9 + 3,648.9) | 0.93x | High |
-| **L2** | Operating loss of 55.8 | "Not meaningful" | High (operating loss) |
+| **L2** | -55.8 / 1,634.9 | -0.03x | High (operating loss) |
 | **L2**, before the impairment | (-55.8 + 1,561.2) / 1,634.9 | 0.92x | High |
 | **L3**, adjusted | 33,218.1 / 5,403.5 | 6.15x | General: High. Long contracts: Warning |
 | **L3**, unadjusted | 33,218.1 / (-55.8 + 3,459.3) | 9.76x | High in both |
@@ -1525,9 +1525,9 @@ The CET1 figure comes from the results call and the two AIA amounts from a summa
 
 Updated after round 5.
 
-- **Lender:** L10, L12, L14, L15, and the bank statement method. T1 to T4 and L18 were tested on real SME accounts with invented loans, not on a real loan request. L19 is new in version 7
-- **Listed equity:** E8 (no pledge data was found) and the theoretical ex-rights price. One share has earned a Buy: Bank of Communications, by a thin margin (test log, round 5). Crystal International's figures would too, once its audit opinion is read
-- **Start-up:** S3 with real customer data, M2 and M3. S9 is new in version 7
+- **Lender:** L10 and the bank statement method. L12, L14 and L15 were worked out for only a few companies in round 5. T1 to T4 and L18 were tested on real SME accounts with invented loans, not on a real loan request. L19 was first tested in round 5: High at Uptrend, Healthy at Hang Feng
+- **Listed equity:** E8 (found only once, for Bank of Communications, with no shares pledged) and the theoretical ex-rights price. One share has earned a Buy: Bank of Communications, by a thin margin (test log, round 5). Crystal International's figures would too, once its audit opinion is read
+- **Start-up:** S3 with real customer data, M2 and M3. S9 was first tested in round 5, on three start-ups. All were Healthy, so its Warning still needs a new case
 - **Funds and alternatives:** tracking error, Sharpe, drawdown and IRR from cash flows. The information ratio was checked against one published figure (-1.49, ours -1.51 from rounded inputs)
 
 Bond yield and duration were calculated on a real bond but not compared with a published figure. Each item needs one real case before it is used in a demo.
@@ -1650,7 +1650,7 @@ Expected results under version 7. HSBC's uninsured deposits (K9) weren't checked
 - [ ] Decide if and when goals C, B, F, G and A are added
 - [x] Round 4 run on 29 new cases under version 6. Not a clean round
 - [x] Round 5 run on 30 new cases under version 7. Not a clean round
-- [ ] **Decide the 16 rule changes from round 5,** numbers 95 to 110 ([review pack](finance_review_pack.md), section 1). None is applied yet
+- [ ] **Decide the 17 rule changes from round 5,** numbers 95 to 111 ([review pack](finance_review_pack.md), section 1). None is applied yet
 - [ ] **Write version 8, rerun the earlier cases, then run round 6 on new companies.** Testing stops after two rounds in a row with no rule change, and the count is still zero. **Hans asked to be told if an instrument still fails after four rounds:** lending does
 - [x] A3.11 tested on six real SMEs with audited accounts (test log, version 6 rerun and round 4)
 - [ ] Test the bank statement method. No company publishes its bank statements, so this needs a real applicant or an invented one
@@ -2052,10 +2052,10 @@ Expected results under version 7. HSBC's uninsured deposits (K9) weren't checked
 | Fix | What changed | Where |
 |---|---|---|
 | **68** | The stress test makes a loss bigger, not smaller | A3.5 |
-| **69** | Money owed to owners with no repayment date is tested both ways. A signed agreement can be the condition | A3.3 |
+| **69** | Money owed to owners with no repayment date is tested both ways. A signed agreement can be the condition | A2.4, A3.3 |
 | **70** | N3 leaves out one-off gains, like K6 | A4.9 |
 | **71** | A fund that never closes fails the core test if its return since launch is negative after three years or more | A2.6, A10.2 |
-| **72** | T3 counts only interest on trade and gold loans, within limits, and lets strong borrowers refinance with conditions | A3.10 |
+| **72** | T3 counts only interest on trade and gold loans, within limits, and lets strong borrowers refinance with conditions | A2.4, A3.10 |
 | **73** | K9's Warning counts towards three Warnings | A2.2 |
 | **74** | L19 added: sales to related companies | A2.2, A3.3 |
 | **75** | The owner's guarantee is asked from any unlisted company run by its owner | A3.11 |
@@ -2085,7 +2085,7 @@ Expected results under version 7. HSBC's uninsured deposits (K9) weren't checked
 
 **An AI review of the draft found 39 places where the text was unclear or didn't say what was approved.** They were corrected before the freeze. The corrections write down what the tests already did, and add no new level.
 
-**Details chosen while writing version 7, which nobody has approved in this exact form:** the numbers L19 and S9 and their families, no Warning level for L19, an owner's loan that doesn't change the core test is only listed as a risk, and ROE in fair price-to-book leaves out payments to holders of other equity instruments.
+**Details chosen while writing version 7, which nobody has approved in this exact form:** the numbers L19 and S9 and their families, no Warning level for L19, an owner's loan that doesn't change the core test is only listed as a risk, and ROE in K6, N3 and fair price-to-book leaves out payments to holders of other equity instruments. Those instruments are also left out of equity and of book value per share.
 
 ## C2. Finance reviewer sign-off
 
@@ -2106,7 +2106,7 @@ Decide each group: approve, change or remove. **The [review pack](finance_review
 | **No benchmark** | K4, K8, K9, S7, S8, F1, F4, F6, G1, G3, A2 | High by exception (A2.2). K9's Warning also counts towards the three families. **Needs a decision** | Approve. S7 and S8 rest on one company each | |
 | **No benchmark** | E2, E3, E7, E8, S4 to S6, S9 | Capped at Warning. **Needs a decision** | Approve the cap. E8 has never been found | |
 | **No benchmark** | C1, C3, B4, F2, G2, A4, and the 40% line in A3 for REITs | Capped at Warning. **Needs a decision** | Approve the cap | |
-| Our own rules | Sections A2.2 to A2.6, A3.2, the notes in A3.3, A3.4, A3.5, A3.10, A3.11, A4.4 peer rules, A4.7 recipe, A4.9 fair price-to-book, A5.4, and A10.2 for funds that never close | No outside source. **Needs a decision** | Approve for testing. T3 is still the least proven rule | |
+| Our own rules | Our own rules in A2.1, sections A2.2 to A2.6, A3.2, the notes in A3.3, A3.4, A3.5, A3.10, A3.11, A4.4 peer rules, A4.7 recipe, A4.9 fair price-to-book and smaller banks, A5.4, A7.5 (how an issuer's High ratios count), and A10.2 for funds that never close | No outside source. **Needs a decision** | Approve for testing. T3 is still the least proven rule. A2.1, smaller banks and A7.5 were added to this row after the AI review | |
 
 Name, qualification and date, reviewer 1: ______________________
 
@@ -2208,7 +2208,7 @@ The earlier Li Ning test used 2022 cash flow of RMB 2.083 billion, which was bef
 | **May change soon** | Rule 13.50A going-concern exception, Chapters 14 and 14A, CR-G-2, S&P's draft levels | Use, and recheck on the dates in A14 |
 | **Our own judgement** | Levels marked with an asterisk, and the trend flag | Warning at most, apart from the exceptions in A2.2 |
 | **Our own judgement, already in use** | The six exceptions in A2.2, stress cases, families, decision tables, loan periods, SME and corporate rules and the DCF recipe | Use as written. Hans approved the rules up to version 5 for testing. Only Dixon has approved the version 6 fixes. For version 7, Dixon told us that he and Hans approve all 27 changes. No qualified person has signed any of them |
-| **No real test yet** | Formulas in A13.6, and the SME document lists and bank statement method in A3.11. Its other steps were tested on six real SMEs | Test before use in a report |
+| **No real test yet** | Formulas in A13.6, and the SME document lists and bank statement method in A3.11. Its other steps were tested on nine real SMEs | Test before use in a report |
 
 **What this check can't do.** It was done by an AI, mostly from search extracts and professional summaries. It doesn't replace the finance reviewers (C2) or the rulebook check (C3).
 
@@ -2259,3 +2259,5 @@ The earlier Li Ning test used 2022 cash flow of RMB 2.083 billion, which was bef
 | 30 December 2026 | A13.8, Tencent: recalculated before working capital, as version 2 requires. Value HK$266 is now HK$326. The decision is still Hold | Tencent's 2023 annual report [A124] |
 | 30 December 2026 | A13.6, A14, C2 and C4 brought up to date after round 4. Ten proposals listed, none applied | They described the position before round 4 |
 | 30 December 2026 | **Version 7:** ten fixes, 68 to 77, and 17 choices from the draft review, 78 to 94 | Approved by Dixon and Hans, as Dixon told us. Made between rounds |
+| 30 December 2026 | Opening status, A13.6, A13.7, A14 and C2 brought up to date after round 5. Seventeen proposals listed, 95 to 111, none applied | They described the position before round 5 |
+| 30 December 2026 | A4.9: the note on K2 and K3 now matches change 91. A13.1: the expected L2 for GDS follows rule 8. C1 and C2: missing sections added | Found while proofreading version 7. No level or decision changes |
