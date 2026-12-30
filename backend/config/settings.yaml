@@ -72,6 +72,9 @@ key_figures:
   startup:
     ordinary: [[cash_balance, cash_unrestricted], [monthly_net_burn, net_burn_period, operating_cash_flow]]
 
+# Tavily: "advanced" costs 2 credits a search and gives longer extracts, "basic" costs 1. A full run makes 20 to 30 searches.
+search_depth: advanced
+
 blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
 # Mirrors, caches and proxies that could serve HKEX pages. Any host containing a keyword is refused too.
 blocked_mirrors: [hkgem.com, archive.org, archive.ph, archive.today, archive.is, webcache.googleusercontent.com, translate.goog, translate.google.com, r.jina.ai, 12ft.io]

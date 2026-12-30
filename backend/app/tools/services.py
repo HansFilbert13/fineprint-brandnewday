@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -11,7 +12,7 @@ from typing import Any
 
 import httpx
 
-from ..data.net import RateLimit, ServiceError, blocked_site, tls
+from ..data.net import QuotaUsed, RateLimit, ServiceError, blocked_site, tls
 from ..data.reader import to_date
 from ..rules.figures import company_words, same_company
 from ..schemas import Company
@@ -173,16 +174,22 @@ class SearchHit:
     published: date | None
 
 
+QUOTA = "Web search is unavailable, because the search service's plan has no credits left"
+
+
 class Tavily:
     def __init__(self, client: httpx.Client | None = None):
         self._client = client
+        self._resting_until = 0.0
 
     def search(self, query: str, *, news: bool, as_of: date, limit: int = 6) -> list[SearchHit]:
         key = secrets().tavily_api_key
         if not key and self._client is None:
             raise ServiceError("Web search isn't set up: TAVILY_API_KEY is missing")
+        if time.monotonic() < self._resting_until:
+            raise QuotaUsed(QUOTA)  # Without another call. It is tried again after half an hour
         settings = config()
-        body: dict[str, Any] = {"query": query, "max_results": limit, "search_depth": "advanced", "topic": "news" if news else "general", "exclude_domains": [*settings["blocked_sites"], *settings["blocked_mirrors"], *settings["social_sites"]]}
+        body: dict[str, Any] = {"query": query, "max_results": limit, "search_depth": settings["search_depth"], "topic": "news" if news else "general", "exclude_domains": [*settings["blocked_sites"], *settings["blocked_mirrors"], *settings["social_sites"]]}
         if as_of < date.today():
             body["end_date"] = as_of.isoformat()
         if news:
@@ -195,6 +202,9 @@ class Tavily:
         finally:
             if self._client is None:
                 client.close()
+        if reply.status_code in (432, 433):
+            self._resting_until = time.monotonic() + 1800
+            raise QuotaUsed(QUOTA)
         if reply.status_code != 200:
             raise ServiceError(f"Web search answered with HTTP {reply.status_code}")
         cut = settings["limits"]["news_extract_characters"]

@@ -131,6 +131,7 @@ The technical specification changed too: the verdict names (`no_lend_for_now`, `
 - The checker and the decision agent now use the same model, because two of the four specified models aren't available to this key.
 - L7, L12 and L14 often show "Not found" for GDS, because the figures weren't found or don't exist. They are never guessed.
 - **Banks:** an annual report often leaves out the bank's own capital requirement and its latest quarter, so K1's level, K6 and K7 can be "Not found". Upload the Pillar 3 report and the latest quarterly results, and set the cost of equity at intake. The report lists what is missing.
+- **Web search costs credits.** A full run makes 20 to 30 searches, so about 50 Tavily credits at the default depth. When the plan has none left, a run goes on with stored documents and says so. `search_depth: basic` in `settings.yaml` halves the cost.
 - An SEC filing above 80 MB isn't read (`filing_mb`).
 - T3 doesn't yet leave out old debt that the new loan repays (A3.10, step 4), because nothing in the intake says how much that is. The result is too strict for a refinancing loan.
 - Listed equity needs a share price and either target prices or enough history for the default DCF. Without them the result is "Hold", marked as missing information, or "Sell".

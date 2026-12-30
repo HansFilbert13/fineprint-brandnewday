@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from ..data.net import Blocked, ServiceError
+from ..data.net import Blocked, QuotaUsed, ServiceError
 from ..data.store import NotFound, Refused
 
 if TYPE_CHECKING:
@@ -90,6 +90,8 @@ def call_tool(ctx: "Context", agent: str, name: str, raw: str | dict[str, Any]) 
         arguments = chosen.arguments(**given) if isinstance(given, dict) else chosen.arguments()
         try:
             result = chosen.run(ctx, agent, arguments)
+        except QuotaUsed:
+            raise
         except ServiceError:
             time.sleep(1)
             result = chosen.run(ctx, agent, arguments)  # Once more, then a gap
@@ -102,6 +104,11 @@ def call_tool(ctx: "Context", agent: str, name: str, raw: str | dict[str, Any]) 
     except NotFound as problem:
         error = f"{problem}"
         result = {"error": f"{error}. Use an ID from this case"}
+    except QuotaUsed as problem:
+        error = str(problem)
+        result = {"error": f"{error}. Don't search the web again. Use stored documents, or pages whose address you know"}
+        if _record_gap(ctx, agent, name, given, error, item="Web search for news and newer documents", request="Run this case again when the search service has credits, or upload the latest results and announcements"):
+            ctx.say("system", f"{error}. This run goes on with the documents it has")
     except ServiceError as problem:
         error = str(problem)
         result = {"error": f"{error}. It was tried twice. Use another source, or report a gap"}
@@ -110,11 +117,15 @@ def call_tool(ctx: "Context", agent: str, name: str, raw: str | dict[str, Any]) 
     return result
 
 
-def _record_gap(ctx: "Context", agent: str, name: str, given: Any, error: str) -> None:
+def _record_gap(ctx: "Context", agent: str, name: str, given: Any, error: str, item: str | None = None, request: str = "Try this source again later, or upload the document") -> bool:
+    """One gap for each source and problem, however often it was tried. True if it is new."""
     question = given.get("question_id") if isinstance(given, dict) else None
     known = [item.id for item in ctx.store.questions(ctx.case_id)]
-    if known:
-        ctx.store.add_gap(ctx.case_id, question_id=question if question in known else known[0], item=f"{name} failed", reason="error", tried=[error], request="Try this source again later, or upload the document")
+    item = item or f"{name} failed"
+    if not known or any(gap.item == item and gap.tried == [error] for gap in ctx.store.gaps(ctx.case_id)):
+        return False
+    ctx.store.add_gap(ctx.case_id, question_id=question if question in known else known[0], item=item, reason="error", tried=[error], request=request)
+    return True
 
 
 def _short(value: Any) -> Any:

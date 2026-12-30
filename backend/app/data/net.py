@@ -55,6 +55,10 @@ def _public(address: str) -> bool:
     return ip.is_global and not (ip.is_multicast or ip.is_reserved or ip.is_unspecified)
 
 
+class QuotaUsed(ServiceError):
+    """The service's plan has no credits left. Trying again doesn't help until it resets or is topped up."""
+
+
 def blocked_site(url: str) -> bool:
     """HKEX sites, their subdomains, mirrors, look-alike hosts, and proxies that carry an HKEX address in their link."""
     settings = config()

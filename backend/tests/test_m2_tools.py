@@ -340,6 +340,22 @@ def test_full_dates_in_english_and_chinese(text, day):
     assert [str(found) for found in full_dates(text)] == [day] and full_dates("30 June and 31 February 2026") == []
 
 
+def test_a_used_up_search_plan_is_said_once_and_not_tried_again(store, case):
+    """Seen live: Tavily answered HTTP 432, and one run logged "web_search failed" 14 times without saying why."""
+    calls = []
+
+    def answer(request):
+        calls.append(request)
+        return httpx.Response(432, json={"detail": {"error": "This request exceeds your plan's set usage limit"}})
+
+    ctx = make_context(store, case, search=Tavily(httpx.Client(transport=httpx.MockTransport(answer))))
+    for query in ("GDS news", "GDS lawsuits", "GDS rating"):
+        assert "no credits left" in call_tool(ctx, "business", "web_search", {"query": query})["error"]
+    assert len(calls) == 1
+    gaps = store.gaps(case.id)
+    assert len(gaps) == 1 and gaps[0].item == "Web search for news and newer documents" and "upload the latest results" in gaps[0].request
+
+
 AIRCRAFT = "As at 31 December 2025, the carrying amount of aircraft and vessels owned by the Group that have been pledged as collateral for liabilities due to banks was RMB19,793 million"
 
 
