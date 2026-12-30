@@ -159,6 +159,14 @@ def _fill(ctx: "Context", waiting: list[Question]) -> None:
                 break
 
 
+def latest_quarter(as_of: date) -> tuple[date, date]:
+    """The last quarter whose results should be out by the cut-off date, about a month after it ends, and the quarter before it."""
+    ends = [date(year, month, day) for year in (as_of.year - 1, as_of.year) for month, day in ((3, 31), (6, 30), (9, 30), (12, 31))]
+    ends = [date(as_of.year - 2, 12, 31), *ends]
+    index = max(index for index, end in enumerate(ends) if (as_of - end).days >= 30)
+    return ends[index], ends[index - 1]
+
+
 def _look_again(ctx: "Context", missing: list[list[str]]) -> None:
     """Sends the financial researcher after the figures that the decision turns on, by name."""
     names = [name for group in missing for name in group]
@@ -168,6 +176,10 @@ def _look_again(ctx: "Context", missing: list[list[str]]) -> None:
     focus = "The decision needs these figures, and none is saved yet. Look for each one by name before anything else: " + "; ".join(" or ".join(f"{name} ({kinds[name]['text']})" for name in group) for group in missing)
     if ["adjusted_ebitda"] in missing:
         focus += ". The company's own table is on page_id " + " or ".join(page.id for page, _ in reconciliation_pages(ctx)[:2])
+    if {"latest_quarter_profit", "deposits_prior_quarter"} & set(names):
+        now, before = latest_quarter(ctx.case.as_of_date)
+        focus += (f". The latest quarter should be the one to {now}. Find the bank's results for it on its own site, in English or Chinese, and save its profit and its deposits at {now}. "
+                  f"For the deposits at {before}, open the report for that date if the newer one doesn't show them. If the bank reports only every six months, use its latest half-year and the one before")
     mine = next((assignment for assignment in ctx.assignments if assignment.researcher == "financial"), None)
     if mine is None:
         if len(ctx.assignments) >= config()["limits"]["researchers_at_once"]:
@@ -175,7 +187,7 @@ def _look_again(ctx: "Context", missing: list[list[str]]) -> None:
         mine = Assignment("financial", [])
         ctx.assignments.append(mine)
     mine.question_ids = list(dict.fromkeys([*(home for home in homes if home in planned), *mine.question_ids]))[: config()["limits"]["questions_per_assignment"]]
-    mine.focus = f"{focus}. {mine.focus}".strip()
+    mine.focus, mine.second_look = f"{focus}. {mine.focus}".strip(), True
     ctx.say("supervisor", f"Looking again for: {', '.join(dict.fromkeys(group[0].replace('_', ' ') for group in missing))}")
 
 
@@ -218,7 +230,7 @@ def _research(ctx: "Context", assignment: Assignment) -> None:
 
     try:
         # The agent says when it is done. Having one fact for each question isn't enough to stop early.
-        run_agent(ctx, role, "research", prompt(f"researcher_{role}"), user, steps=config()["limits"]["researcher_steps" if ctx.round == 1 else "follow_up_steps"], finished=lambda: False, name=f"researcher_{role}", minutes=config()["limits"]["round_minutes"],
+        run_agent(ctx, role, "research", prompt(f"researcher_{role}"), user, steps=config()["limits"]["researcher_steps" if ctx.round == 1 else "second_look_steps" if assignment.second_look else "follow_up_steps"], finished=lambda: False, name=f"researcher_{role}", minutes=config()["limits"]["round_minutes"],
                   unfinished=unfinished, halfway=halfway)
     except Stopped:
         raise

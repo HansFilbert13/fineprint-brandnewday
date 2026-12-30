@@ -34,6 +34,7 @@ limits:
   searches_per_researcher: 8
   researcher_steps: 24
   follow_up_steps: 10
+  second_look_steps: 18  # For the figures that the decision turns on. A new report has to be found, opened and read
   round_minutes: 5  # A slow researcher stops here, and its open questions become gaps. Keeps a run near the 15-minute target
   questions_per_assignment: 3
   supervisor_steps: 8

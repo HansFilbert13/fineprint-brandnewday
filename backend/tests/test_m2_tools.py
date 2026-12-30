@@ -271,6 +271,18 @@ def test_a_share_is_read_as_a_percentage_when_the_page_means_one(store, case, it
     assert store.facts(case.id)[0].value == kept and fact_amount(store.facts(case.id)[0]) == Decimal(expected)
 
 
+@pytest.mark.parametrize("pages, annual", [
+    (["INDUSTRIAL AND COMMERCIAL BANK OF CHINA LIMITED\n(A joint stock limited company)", "Contents", "", "", "", "This annual report was approved by the Board", *["x"] * 100, "Independent Auditor\u2019s Report\nTo the shareholders of the Bank"], True),
+    (["Annual Report 2025", *["x"] * 50, "INDEPENDENT AUDITOR'S REPORT\nTo the Members of Example Limited"], True),
+    (["2024 ANNUAL RESULTS ANNOUNCEMENT", "The annual report will be sent to shareholders", *["x"] * 50, "Independent auditor\u2019s report\nTo the shareholders"], False),  # Results, even with the audit report inside
+    (["Annual Report 2025", "The independent auditor\u2019s report is on page 151"], False),  # A mention, not the report
+    (["Third Quarterly Report 2026", "x"], False),
+])
+def test_an_audited_annual_report_is_recognised(pages, annual):
+    from app.tools.research import is_annual_report
+    assert is_annual_report(pages) is annual
+
+
 @pytest.mark.parametrize("value, quote", [
     ("370,766", "PROFIT FOR THE YEAR 370,766 366,946"), ("366,946", "PROFIT FOR THE YEAR 370,766 366,946"),  # ICBC. Both were refused, and its profit was "not found"
     ("111,803", "PROFIT FOR THE PERIOD 111,803 288,278 103,079 271,882"), ("138.88", "17 Liquidity coverage ratio (%) 138.88 138.96 135.86 138.61 128.35"), ("213.60", "Allowance to NPLs(8) 213.60 214.91 213.97"),

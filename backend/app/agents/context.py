@@ -72,6 +72,7 @@ class Assignment:
     researcher: str
     question_ids: list[str]
     focus: str = ""
+    second_look: bool = False  # Sent after figures that the decision turns on
 
 
 class Context:

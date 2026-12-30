@@ -284,12 +284,25 @@ def _store_web(ctx: "Context", url: str, title: str, extract: str, published: da
     return _stored(ctx, document_id, note)
 
 
+_AUDIT_REPORT = re.compile(r"independent\s+auditor\W{0,3}s?\s+report\W+to\s+the\s+(share|stock|members|board|equity)", re.I)
+
+
+def is_annual_report(pages: list[str]) -> bool:
+    """A document that names itself an annual report near the front and holds the auditor's own report, not only a mention of it.
+
+    Some covers don't say "annual report" at all. ICBC's says it only after the contents, and it was ranked as an unaudited source.
+    """
+    front = " ".join(pages[:12]).casefold()
+    announced = re.search(r"(annual|interim|final|quarterly) results(\s+announcement)?", " ".join(pages[:2]).casefold())
+    return "annual report" in front and not announced and any(_AUDIT_REPORT.search(page) for page in pages)
+
+
 def _store_file(ctx: "Context", url: str, title: str, content: bytes, result: Any, kind: str, published: date | None) -> dict[str, Any]:
     start = " ".join(page.text for page in result.pages[:4]).casefold()
-    if kind == "regulator_record":
+    if is_annual_report([page.text for page in result.pages]):
+        document_type = "annual_report"  # Also on a regulator's site: it is still the company's audited report
+    elif kind == "regulator_record":
         document_type = kind
-    elif "annual report" in start and any("independent auditor" in page.text.casefold() for page in result.pages):
-        document_type = "annual_report"
     else:
         document_type = "results_announcement" if "results" in start else "company_announcement"
     host = (urlsplit(url).hostname or "").removeprefix("www.")

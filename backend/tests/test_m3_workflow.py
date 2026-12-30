@@ -266,6 +266,25 @@ def test_a_table_that_code_cannot_read_goes_to_round_2_with_its_page(store):
     assert ctx.assignments[0].researcher == "financial" and "LEN-2" in ctx.assignments[0].question_ids and page in ctx.assignments[0].focus
 
 
+@pytest.mark.parametrize("day, now, before", [
+    ("2026-12-30", "2026-09-30", "2026-06-30"), ("2026-10-29", "2026-06-30", "2026-03-31"), ("2026-10-30", "2026-09-30", "2026-06-30"), ("2026-01-15", "2025-09-30", "2025-06-30"), ("2026-02-05", "2025-12-31", "2025-09-30")])
+def test_the_latest_quarter_that_should_be_out(day, now, before):
+    from app.agents.research import latest_quarter
+    assert tuple(str(end) for end in latest_quarter(date.fromisoformat(day))) == (now, before)
+
+
+def test_a_second_look_for_a_bank_names_the_quarter_and_gets_more_steps(store):
+    """Seen live with ICBC: its third-quarter results were opened, but the ten steps ran out before anything was saved."""
+    from app.agents.research import _look_again
+    case = store.add_case(make_case(as_of=date(2026, 12, 30)).model_copy(update={"company_type": "bank"}))
+    store.set_questions(case.id, make_questions("lender"))
+    ctx = make_context(store, case)
+    _look_again(ctx, [["latest_quarter_profit"], ["deposits_change_quarter", "deposits_prior_quarter"]])
+    mine = ctx.assignments[0]
+    assert mine.second_look and "one to 2026-09-30" in mine.focus and "deposits at 2026-06-30" in mine.focus
+    assert config()["limits"]["second_look_steps"] > config()["limits"]["follow_up_steps"]
+
+
 def test_there_is_no_second_round_when_nothing_is_missing(store):
     models = ScriptedModels()
     whole_run(store, models)
