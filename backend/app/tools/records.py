@@ -60,8 +60,8 @@ def tax_sign(value: str, quote: str) -> str:
     return amount
 
 
-# Endings that researchers add to last year's figure
-_EARLIER = re.compile(r"_(prior|previous|last)(_(year|period))?$")
+# Endings that researchers add to a figure of another period. The period has its own fields
+_EARLIER = re.compile(r"_((prior|previous|last)(_(year|period))?|(fy_?)?20\d\d|(h[12]|q[1-4])_?20\d\d|latest(_quarter)?)$")
 _UNFINISHED = re.compile(r"\bplaceholder\b|\bneed(s)? (the )?correct page\b|\bto be (found|confirmed|completed)\b|\bTBD\b|\bTBC\b", re.I)
 
 
@@ -189,6 +189,54 @@ def read_by_column(text: str, target: str, known: dict[str, set[Decimal]]) -> tu
             if matches >= 2 and number(printed):
                 found.add((printed, scale))
     return found.pop() if len(found) == 1 else None
+
+
+_DEPOSITS = re.compile(r"^\W*(due to customers|deposits from customers|customer (deposits|accounts)|客[户戶]存款)(?!.{0,3}(净|淨|net))", re.I)
+_LARGE = re.compile(r"\d{1,3}(?:,\d{3}){2,}")
+_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
+_FULL_DATE = re.compile(rf"(\d{{1,2}}) ({'|'.join(_MONTHS)}) (20\d\d)|({'|'.join(_MONTHS)}) (\d{{1,2}}), (20\d\d)|(20\d\d)\s*年\s*(\d{{1,2}})\s*月\s*(\d{{1,2}})\s*日", re.I)
+
+
+def full_dates(text: str) -> list[date]:
+    """Every complete date in English or Chinese, in the order it is first printed."""
+    found = []
+    for match in _FULL_DATE.finditer(text):
+        one = match.groups()
+        year, month, day = (one[2], _MONTHS.index(one[1].lower()) + 1, one[0]) if one[0] else (one[5], _MONTHS.index(one[3].lower()) + 1, one[4]) if one[3] else one[6:9]
+        try:
+            found.append(date(int(year), int(month), int(day)))
+        except ValueError:
+            continue
+    return list(dict.fromkeys(found))
+
+
+def dated_deposits(pages: list[tuple[str, str]]) -> dict[date, tuple[str, str, str]]:
+    """A bank's customer deposits by date: (figure as printed, page ID, row), read from its own reports. pages: (page ID, text).
+
+    A balance sheet has two dated columns, the newer one first. Other tables use the same label for cash flows or for undiscounted
+    amounts. So a figure counts only if another page confirms it for the same date, and no other figure is confirmed as often.
+    """
+    votes: dict[date, dict[str, int]] = {}
+    places: dict[tuple[date, str], tuple[str, str]] = {}
+    for page_id, text in pages:
+        dates = full_dates(text)
+        for row in text.split("\n"):
+            numbers = _LARGE.findall(row) if _DEPOSITS.match(row) else []
+            if len(dates) == 2 and dates[0] > dates[1] and len(numbers) == 2:
+                for day, number in zip(dates, numbers):
+                    places.setdefault((day, number), (page_id, row))
+            elif len(dates) == 1 and numbers and len(parts := re.findall(r"\d{1,3}(?:,\d{3})+", row)) >= 4 and parts[-1] == numbers[-1]:
+                numbers = numbers[-1:]  # One date, split by term or currency. The last column is the total
+            else:
+                continue
+            for day, number in zip(dates, numbers):
+                votes.setdefault(day, {})[number] = votes.get(day, {}).get(number, 0) + 1
+    sure = {}
+    for day, counted in votes.items():
+        ranked = sorted(counted.items(), key=lambda item: -item[1])
+        if ranked[0][1] >= 2 and (len(ranked) == 1 or ranked[1][1] < ranked[0][1]) and (day, ranked[0][0]) in places:
+            sure[day] = (ranked[0][0], *places[(day, ranked[0][0])])
+    return sure
 
 
 def _note_reconciliation(ctx: "Context", fact: Fact) -> bool:

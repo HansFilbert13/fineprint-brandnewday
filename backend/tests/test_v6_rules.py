@@ -266,6 +266,16 @@ def test_k1_is_never_read_against_a_minimum_without_buffers(capital, given, leve
     assert ratio.level == level and any(words in note for note in ratio.notes), ratio.notes
 
 
+def test_a_rate_of_another_date_says_so():
+    case = bank()
+    evidence = simple_evidence(case, make_questions("lender"), {"net_profit": "370766"}, end=date(2025, 12, 31), adjusted=False)
+    evidence.facts.append(fact("cost_to_income", "0.2514", case=case, end=date(2026, 9, 30)))
+    assert any("cost_to_income is dated 2026-09-30" in note for note in run_rules(evidence).ratio("K5").notes)
+    evidence.facts.append(fact("cost_to_income", "0.2948", case=case, end=date(2025, 12, 31)))
+    ratio = run_rules(evidence).ratio("K5")
+    assert ratio.display == "29.5%" and not any("is dated" in note for note in ratio.notes)
+
+
 def test_a_bad_loan_ratio_is_worked_out_when_the_bank_only_prints_the_loans():
     ratio = bank_run({"bad_loans": "22.6", "total_loans": "940"}).ratio("K4")  # HSBC's report has no ratio, only the two amounts
     assert (ratio.display, ratio.level) == ("2.4%", "warning") and any("Worked out" in note for note in ratio.notes)

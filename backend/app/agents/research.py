@@ -11,7 +11,7 @@ from ..rules.figures import fact_amount, same_company
 from ..schemas import Question
 from ..settings import checklist, config, event_rules, figure_names, figures_for
 from ..tools import call_tool
-from ..tools.records import read_by_column
+from ..tools.records import dated_deposits, read_by_column
 from ..tools.research import reportable_figures
 from .checking import missing_key_figures, reconciliation_pages, relevant_questions
 from .common import as_json, case_facts, prompt
@@ -56,10 +56,12 @@ def run_research(ctx: "Context") -> bool:
         jobs = [pool.submit(_research, ctx.child(), assignment) for assignment in ctx.assignments]
         for job in jobs:
             job.result()  # Only a stop reaches here. Other failures are already gaps
-    if ctx.round == 1:
+    if ctx.round <= 2:  # The second look can bring in a new report
         try:
-            fill_reported_figures(ctx)
+            if ctx.round == 1:
+                fill_reported_figures(ctx)
             fill_adjusted_ebitda(ctx)
+            fill_deposits(ctx)
         except Stopped:
             raise
         except Exception as error:  # A safety net must never end a run
@@ -128,6 +130,30 @@ def fill_adjusted_ebitda(ctx: "Context") -> int:
                     break
     if added:
         ctx.say("financial", "Code read adjusted EBITDA from the company's own reconciliation table")
+    return added
+
+
+def fill_deposits(ctx: "Context") -> int:
+    """Code reads a bank's customer deposits at each date from its own reports, for the quarterly change in K7.
+
+    The two dates usually stand in two reports. A live run on ICBC had both open and saved only one. The currency and the scale come
+    from a deposit figure that a researcher saved from the same kind of table.
+    """
+    case, added = ctx.case, 0
+    home = next((rule["id"] for rule in checklist(case.goal) if "deposits" in rule.get("bank_figures", [])), None)
+    if case.company_type != "bank" or home not in {question.id for question in ctx.store.questions(ctx.case_id)}:
+        return 0
+    held = [fact for fact in ctx.store.facts(ctx.case_id) if fact.item == "deposits" and fact.value and fact.currency and same_company(fact.company, case.company.legal_name)]
+    own = {document.id for document in ctx.store.documents(ctx.case_id) if document.tier in ("A", "B")}
+    found = dated_deposits([(page.id, page.text) for page in ctx.store.pages(ctx.case_id) if page.document_id in own]) if held else {}
+    for day, (printed, page_id, row) in sorted(found.items(), reverse=True):
+        like = next((fact for fact in held if Decimal("0.5") < Decimal(printed.replace(",", "")) / Decimal(fact.value) < 2), None)
+        if like is None or day in {fact.period_end for fact in held} or (case.as_of_date - day).days > 500:
+            continue
+        answer = call_tool(ctx, "financial", "save_fact", {"question_id": home, "item": "deposits", "value": printed, "currency": like.currency, "scale": like.scale, "period_end": str(day), "page_id": page_id, "quote": row})
+        added += "fact_id" in answer
+    if added:
+        ctx.say("financial", f"Code read customer deposits at {added} more date{'s' if added > 1 else ''} from the bank's own reports")
     return added
 
 

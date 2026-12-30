@@ -273,6 +273,26 @@ def test_the_latest_quarter_that_should_be_out(day, now, before):
     assert tuple(str(end) for end in latest_quarter(date.fromisoformat(day))) == (now, before)
 
 
+def test_code_adds_the_deposits_of_the_quarter_before(store):
+    from app.agents.deciding import gather
+    from app.agents.research import fill_deposits
+    from app.rules.engine import run_rules
+    from .test_m2_tools import ICBC_PAGES, add_page
+    case = store.add_case(make_case(as_of=date(2026, 12, 30)).model_copy(update={"company_type": "bank"}))
+    store.set_questions(case.id, make_questions("lender"))
+    page = add_page(store, case, "At 30 September 2026\nDue to customers 39,753,110\nPROFIT FOR THE YEAR 370,766\nPROFIT FOR THE PERIOD 111,803")
+    for number, (_, text) in enumerate(ICBC_PAGES):
+        add_page(store, case, text + "\n" * number)
+    ctx = make_context(store, case)
+    save = lambda **fact: call_tool(ctx, "financial", "save_fact", dict(question_id="LEN-2", currency="RMB", scale="million", page_id=page, **fact))  # noqa: E731
+    assert fill_deposits(ctx) == 0  # Without a saved figure, the scale isn't known
+    assert all("fact_id" in saved for saved in (save(item="deposits", value="39,753,110", period_end="2026-09-30", quote="Due to customers 39,753,110"), save(item="net_profit", value="370,766", period_start="2025-01-01", period_end="2025-12-31", quote="PROFIT FOR THE YEAR 370,766"),
+                                               save(item="latest_quarter_profit", value="111,803", period_start="2026-07-01", period_end="2026-09-30", quote="PROFIT FOR THE PERIOD 111,803")))
+    assert fill_deposits(ctx) == 2 and fill_deposits(ctx) == 0  # June 2026 and December 2025. December 2024 is too old
+    ratio = run_rules(gather(store, case.id)).ratio("K7")
+    assert (ratio.display, ratio.level) == ("1.5%", "healthy")
+
+
 def test_a_second_look_for_a_bank_names_the_quarter_and_gets_more_steps(store):
     """Seen live with ICBC: its third-quarter results were opened, but the ten steps ran out before anything was saved."""
     from app.agents.research import _look_again

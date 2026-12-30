@@ -292,7 +292,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
         matches.sort(key=lambda fact: -(fact.period_end.toordinal() if fact.period_end else 0))
         if matches and (found := choose(item, matches, "latest")):
             other = matches[0].period_end
-            history.current.values[item] = found.noted(f"{item} is dated {other}") if other and start and kind in dated and other != start else found
+            history.current.values[item] = found.noted(f"{item} is dated {other}") if other and start and (kind in dated or kind == "rate") and other != start else found
     _last_twelve_months(history, usable, kinds, choose, start)
     _debt_schedule(history, yearly_debt, currency, start)
     _latest_quarter(history, usable, choose)

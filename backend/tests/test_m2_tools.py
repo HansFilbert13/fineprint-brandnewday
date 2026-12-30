@@ -319,6 +319,36 @@ def test_net_investing_cash_is_refused_as_capital_spending(store, case):
     assert [item.value for item in store.facts(case.id)] == ["4610594"]
 
 
+ICBC_PAGES = [  # Rows of its 2026 interim report, its 2025 annual report and its third-quarter report
+    ("interim-25", "2026年6月30日 2025年12月31日\n客户存款 39,173,265 74.3 37,311,778 75.8"), ("interim-174", "2026年6月30日\n客户存款 15,046,059 2,293,724 2,630,986 10,054,768 9,122,644 25,084 – 39,173,265"),
+    ("interim-176", "2026年6月30日\n客户存款 15,047,518 2,295,413 2,638,626 10,155,341 9,561,940 27,170 – 39,726,008"),  # Undiscounted, so another total
+    ("interim-96", "2026年6月30日 2025年6月30日\n客户存款净额 1,995,807 2,162,206"), ("q3-14", "2026年9月30日\n客戶存款 2,599,448 2,578,493"),  # Cash flows
+    ("annual-34", "At 31 December 2025 | At 31 December 2024\nDue to customers 37,311,778 75.8 34,836,973 77.7"), ("annual-271", "31 December 2024\nDue to customers 33,146,429 945,302 380,181 365,061 34,836,973")]
+
+
+def test_a_banks_deposits_are_read_by_date_and_only_if_another_page_confirms_them():
+    from app.tools.records import dated_deposits
+    found = {str(day): (printed, page) for day, (printed, page, _) in dated_deposits(ICBC_PAGES).items()}
+    assert found == {"2026-06-30": ("39,173,265", "interim-25"), "2025-12-31": ("37,311,778", "interim-25"), "2024-12-31": ("34,836,973", "annual-34")}
+    assert dated_deposits(ICBC_PAGES[:1]) == {}  # One page alone isn't enough
+    assert dated_deposits([*ICBC_PAGES[:2], ICBC_PAGES[2], ("x", ICBC_PAGES[2][1])]).get(date(2026, 6, 30)) is None  # Two figures confirmed equally often
+
+
+@pytest.mark.parametrize("text, day", [("at 30 June 2026", "2026-06-30"), ("June 30, 2026", "2026-06-30"), ("2026年6月30日", "2026-06-30"), ("於 2026 年 6 月 30 日", "2026-06-30")])
+def test_full_dates_in_english_and_chinese(text, day):
+    from app.tools.records import full_dates
+    assert [str(found) for found in full_dates(text)] == [day] and full_dates("30 June and 31 February 2026") == []
+
+
+def test_a_dated_name_is_the_same_figure(store, case):
+    """Seen live: cost_to_income_fy2025 wasn't known, so the ratio used the nine-month figure."""
+    ctx = make_context(store, case)
+    page = add_page(store, case, "Cost-to-income ratio(6) 29.48 29.43\nCommon equity tier 1 13.07 13.21")
+    for item, value, end, quote in (("cost_to_income_fy2025", "29.48", "2025-12-31", "Cost-to-income ratio(6) 29.48 29.43"), ("cet1_ratio_latest_quarter", "13.07", "2026-09-30", "Common equity tier 1 13.07 13.21")):
+        assert "fact_id" in call_tool(ctx, "financial", "save_fact", dict(question_id="LEN-2", item=item, value=value, unit="percent", period_end=end, page_id=page, quote=quote))
+    assert [fact.item for fact in store.facts(case.id)] == ["cost_to_income", "cet1_ratio"]
+
+
 def test_last_years_figure_keeps_its_own_name(store, case):
     ctx = make_context(store, case)
     page = add_page(store, case, "Customer accounts | 1,654,955 | 1,611,647\nDividend per share | 0.05 | 0.17")
