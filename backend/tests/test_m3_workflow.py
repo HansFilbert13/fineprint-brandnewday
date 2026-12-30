@@ -208,6 +208,64 @@ def test_round_2_looks_for_a_figure_that_the_decision_turns_on(store):
     assert next(ratio for ratio in store.ratios(ctx.case_id) if ratio.code == "L17").result == "ok"
 
 
+# The real table in GDS's results of 17 March 2026, RMB thousand: three quarters, two years, percentages and US dollars.
+RECONCILIATION = """Three months ended | Year ended
+Net income (loss) | 4,111,639 | 152.8 | 728,632 | 25.2 | (462,760) | (66,174) | (15.8) | 3,303,831 | 32.0 | 959,362 | 137,186 | 8.4
+Net interest expenses | 458,745 | 17.0 | 375,472 | 13.0 | 412,919 | 59,047 | 14.1 | 1,834,851 | 17.8 | 1,634,857 | 233,781 | 14.3
+Income tax expenses | 34,144 | 1.3 | 181,875 | 6.3 | 23,283 | 3,329 | 0.8 | 156,053 | 1.5 | 469,717 | 67,169 | 4.1
+Depreciation and amortization | 865,896 | 32.2 | 860,931 | 29.8 | 885,229 | 126,586 | 30.3 | 3,243,004 | 31.3 | 3,459,294 | 494,672 | 30.3
+Impairment losses of long-lived assets | 0 | 0.0 | 0 | 0.0 | 1,561,235 | 223,254 | 53.4 | 0 | 0.0 | 1,561,235 | 223,254 | 13.7
+Adjusted EBITDA | 1,297,659 | 48.2 | 1,342,199 | 46.5 | 1,365,623 | 195,281 | 46.7 | 4,876,436 | 47.2 | 5,403,462 | 772,685 | 47.3"""
+
+
+def ebitda_case(store, table, facts):
+    from .test_m2_tools import add_page
+    case = store.add_case(make_case())
+    store.set_questions(case.id, make_questions("lender"))
+    page = add_page(store, case, table + "\n" + "\n".join(f"{item} {year} | {value}" for item, value, year in facts))
+    ctx = make_context(store, case)
+    for item, value, year in facts:
+        saved = call_tool(ctx, "financial", "save_fact", dict(question_id="LEN-2", item=item, value=value, currency="RMB", scale="one", period_start=f"{year}-01-01", period_end=f"{year}-12-31", page_id=page, quote=f"{item} {year} | {value}"))
+        assert "fact_id" in saved, saved
+    return ctx
+
+
+XBRL = [("depreciation_amortisation", "3459294000", 2025), ("net_profit", "959362000", 2025), ("depreciation_amortisation", "3243004000", 2024), ("net_profit", "3303831000", 2024)]
+
+
+def test_code_reads_adjusted_ebitda_from_the_companys_own_table(store):
+    """Seen live: no researcher saved it, so L3 was 9.76x on unadjusted EBITDA instead of 6.15x."""
+    from app.agents.checking import missing_key_figures
+    from app.agents.research import fill_adjusted_ebitda
+    ctx = ebitda_case(store, RECONCILIATION, XBRL)
+    assert ["adjusted_ebitda"] in missing_key_figures(ctx)
+    assert fill_adjusted_ebitda(ctx) == 2 and fill_adjusted_ebitda(ctx) == 0  # Both years, once
+    found = {str(fact.period_end): (fact.value, fact.scale, fact.currency) for fact in store.facts(ctx.case_id) if fact.item == "adjusted_ebitda"}
+    assert found == {"2025-12-31": ("5403462", "thousand", "RMB"), "2024-12-31": ("4876436", "thousand", "RMB")}  # Not the quarter, not US dollars
+    assert any(fact.item == "ebitda_adjustments_published" for fact in store.facts(ctx.case_id))  # So it sets the level
+    assert ["adjusted_ebitda"] not in missing_key_figures(ctx)
+
+
+@pytest.mark.parametrize("table, facts", [
+    (RECONCILIATION, XBRL[:1]),  # One match could be chance
+    (RECONCILIATION, [XBRL[0], ("depreciation_amortisation", "3459294100", 2025)]),  # The same figure twice is still one
+    (RECONCILIATION, [("depreciation_amortisation", "3459294000", 2025), ("net_profit", "3303831000", 2025)]),  # Two columns disagree
+    (RECONCILIATION.replace(" | 772,685 | 47.3", " | 47.3"), XBRL),  # The row has other columns than the rest
+])
+def test_adjusted_ebitda_is_never_guessed(store, table, facts):
+    from app.agents.research import fill_adjusted_ebitda
+    assert fill_adjusted_ebitda(ebitda_case(store, table, facts)) == 0
+
+
+def test_a_table_that_code_cannot_read_goes_to_round_2_with_its_page(store):
+    from app.agents.checking import missing_key_figures
+    from app.agents.research import _look_again
+    ctx = ebitda_case(store, RECONCILIATION, XBRL[:1])
+    _look_again(ctx, [group for group in missing_key_figures(ctx) if group == ["adjusted_ebitda"]])
+    page = store.pages(ctx.case_id)[0].id
+    assert ctx.assignments[0].researcher == "financial" and "LEN-2" in ctx.assignments[0].question_ids and page in ctx.assignments[0].focus
+
+
 def test_there_is_no_second_round_when_nothing_is_missing(store):
     models = ScriptedModels()
     whole_run(store, models)

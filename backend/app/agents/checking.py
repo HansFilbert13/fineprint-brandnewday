@@ -13,9 +13,9 @@ from ..rules.engine import has_loan_request, is_secured
 from ..rules.figures import same_company
 from ..rules.verdict import applies
 from ..data.quotes import find_quote
-from ..schemas import Fact, Question
+from ..schemas import Fact, Page, Question
 from ..settings import checklist, config, event_rules, figure_names, figures_for
-from ..tools.records import describe_fact, evidence_status, page_sources, stored_rates
+from ..tools.records import describe_fact, evidence_status, page_sources, reconciliation_row, stored_rates
 from .common import as_json, case_facts, prompt
 from .models import ModelFailed, run_agent
 
@@ -184,7 +184,19 @@ def missing_key_figures(ctx: "Context") -> list[list[str]]:
     case = ctx.case
     groups = config()["key_figures"][case.goal].get(case.company_type, [])
     saved = {fact.item for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and same_company(fact.company, case.company.legal_name)}
-    return [group for group in groups if not saved & set(group)]
+    missing = [group for group in groups if not saved & set(group)]
+    # Operating profit gives an EBITDA too, but not the one that sets the level when the company publishes its own (TECH_SPEC 7.1).
+    if case.company_type == "ordinary" and case.goal in ("lender", "equity") and "adjusted_ebitda" not in saved and reconciliation_pages(ctx):
+        missing.append(["adjusted_ebitda"])
+    return missing
+
+
+def reconciliation_pages(ctx: "Context") -> list[tuple[Page, str]]:
+    """Stored pages with a table from net income to adjusted EBITDA, and its last row. The best source first, then the newest."""
+    documents = {document.id: document for document in ctx.store.documents(ctx.case_id) if document.tier in ("A", "B")}
+    found = [(page, row) for page in ctx.store.pages(ctx.case_id) if page.document_id in documents and (row := reconciliation_row(page.text))]
+    newest = lambda document: -(document.published_on.toordinal() if document.published_on else 0)  # noqa: E731
+    return sorted(found, key=lambda pair: (documents[pair[0].document_id].tier, newest(documents[pair[0].document_id]), pair[0].number))
 
 
 def relevant_questions(ctx: "Context") -> list[Question]:

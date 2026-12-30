@@ -7,12 +7,13 @@ from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from ..rules.figures import same_company
+from ..rules.figures import fact_amount, same_company
 from ..schemas import Question
 from ..settings import checklist, config, event_rules, figure_names, figures_for
 from ..tools import call_tool
+from ..tools.records import read_by_column
 from ..tools.research import reportable_figures
-from .checking import missing_key_figures, relevant_questions
+from .checking import missing_key_figures, reconciliation_pages, relevant_questions
 from .common import as_json, case_facts, prompt
 from .context import Assignment, Stopped
 from .models import ModelFailed, run_agent
@@ -58,6 +59,7 @@ def run_research(ctx: "Context") -> bool:
     if ctx.round == 1:
         try:
             fill_reported_figures(ctx)
+            fill_adjusted_ebitda(ctx)
         except Stopped:
             raise
         except Exception as error:  # A safety net must never end a run
@@ -100,6 +102,35 @@ def fill_reported_figures(ctx: "Context") -> int:
     return added
 
 
+def fill_adjusted_ebitda(ctx: "Context") -> int:
+    """Code reads the company's adjusted EBITDA from its own reconciliation table, for each year that the researchers missed.
+
+    It decides L1, L3, L4, L13, L16 and L17 when it is published, and it is never in XBRL. A live run without it gave 9.76x instead
+    of 6.15x for L3. The year's column is found by the depreciation and net profit that are already stored.
+    """
+    case, added = ctx.case, 0
+    if case.goal not in ("lender", "equity") or case.company_type != "ordinary":
+        return 0
+    mine = [fact for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and same_company(fact.company, case.company.legal_name) and fact.scope == "group"]
+    have = {fact.period_end for fact in mine if fact.item == "adjusted_ebitda"}
+    years: dict[tuple[date, date, str], dict[str, set[Decimal]]] = {}
+    for fact in mine:
+        if fact.item in ("depreciation_amortisation", "net_profit", "income_tax_expense", "interest_expense") and fact.period_start and fact.currency and 350 <= (fact.period_end - fact.period_start).days <= 380 and fact.period_end not in have:
+            years.setdefault((fact.period_start, fact.period_end, fact.currency), {}).setdefault(fact.item, set()).add(abs(fact_amount(fact)))
+    home = next(rule["id"] for rule in checklist(case.goal) if "adjusted_ebitda" in rule.get("figures", []))
+    pages = reconciliation_pages(ctx) if years and home in {question.id for question in ctx.store.questions(ctx.case_id)} else []
+    for (start, end, currency), known in sorted(years.items(), key=lambda item: item[0][1], reverse=True):
+        for page, row in pages:
+            if read := read_by_column(page.text, row, known):
+                answer = call_tool(ctx, "financial", "save_fact", {"question_id": home, "item": "adjusted_ebitda", "value": read[0], "currency": currency, "scale": read[1], "period_start": str(start), "period_end": str(end), "page_id": page.id, "quote": row})
+                if "fact_id" in answer:
+                    added += 1
+                    break
+    if added:
+        ctx.say("financial", "Code read adjusted EBITDA from the company's own reconciliation table")
+    return added
+
+
 def _waiting(ctx: "Context") -> list[Question]:
     """Round 1 takes every question. Later rounds take what is open, conflicting or missing."""
     questions = ctx.store.questions(ctx.case_id)
@@ -135,6 +166,8 @@ def _look_again(ctx: "Context", missing: list[list[str]]) -> None:
     planned = {question.id for question in ctx.store.questions(ctx.case_id)}
     kinds = figure_names()
     focus = "The decision needs these figures, and none is saved yet. Look for each one by name before anything else: " + "; ".join(" or ".join(f"{name} ({kinds[name]['text']})" for name in group) for group in missing)
+    if ["adjusted_ebitda"] in missing:
+        focus += ". The company's own table is on page_id " + " or ".join(page.id for page, _ in reconciliation_pages(ctx)[:2])
     mine = next((assignment for assignment in ctx.assignments if assignment.researcher == "financial"), None)
     if mine is None:
         if len(ctx.assignments) >= config()["limits"]["researchers_at_once"]:

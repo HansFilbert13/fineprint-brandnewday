@@ -87,6 +87,7 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 
 - **Debt** is added up from its parts and checked against the company's stated total, so a line for "borrowings" alone can't hide leases or bonds.
 - **Standard figures** that the researchers missed are filled in from the company's XBRL data at the SEC, each with its page and quote.
+- **Adjusted EBITDA**, which sets L3, L4 and the core tests when a company publishes it, is read by code from the company's own reconciliation table if the researchers miss it. The column is found by the year's depreciation and net profit.
 - **One date for the balance sheet.** Figures from two dates are never mixed, and one stray figure can't change which year the accounts are for. A start-up's runway uses its newest cash, with the prepaid money and the burn of the same date.
 - **Covenants** count only while their loan is shown to be outstanding.
 - **Warning events** are read by a second model before they count. A risk factor or "in compliance" isn't an event.

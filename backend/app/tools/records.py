@@ -151,17 +151,49 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
 _BRIDGE = ("depreciation", "amorti", "interest", "income tax", "share-based", "impairment")
 
 
+def reconciliation_row(text: str) -> str | None:
+    """The adjusted EBITDA row of a table that gets there from net income, or None if the page has no such table."""
+    lines = [line for line in text.split("\n") if " | " in line and re.search(r"\d", line)]
+    rows = [line.casefold() for line in lines]
+    target = next((line for line in reversed(lines) if re.match(r"\W*adjusted ebitda\b(?! margin)", line, re.I)), None)
+    starts = any(re.match(r"\W*(net\s+\(?(income|loss|profit)|\(?(loss|profit)\)?\s.*for the (year|period))", row) for row in rows)
+    return target if target and starts and sum(any(word in row for row in rows) for word in _BRIDGE) >= 3 else None
+
+
+def read_by_column(text: str, target: str, known: dict[str, set[Decimal]]) -> tuple[str, str] | None:
+    """The target row's figure in the column where at least two known figures stand, and the table's scale. None if that isn't certain.
+
+    Every row of a reconciliation has the same columns: quarters, years, percentages and US dollars. This year's depreciation and net
+    profit are in one of them, so the figure beside them is for the same year and in the same currency.
+    """
+    def cells(line: str) -> list[str]:
+        return [cell.strip() for cell in line.split(" | ")][1:]
+
+    def number(cell: str) -> Decimal | None:
+        value = clean_number(cell) if re.search(r"\d", cell) and "%" not in cell else None
+        return abs(Decimal(value)) if value and re.fullmatch(r"-?\d+(\.\d+)?", value) else None
+
+    wanted = cells(target)
+    rows = [cells(line) for line in text.split("\n") if line != target and " | " in line]
+    rows = [row for row in rows if len(row) == len(wanted)]
+    found = set()
+    for scale, size in (("thousand", Decimal(1000)), ("million", Decimal(1000000)), ("one", Decimal(1))):
+        for column, printed in enumerate(wanted):
+            column_values = [value for row in rows if (value := number(row[column])) is not None]
+            # Counted by figure, because one figure can be stored twice with different rounding.
+            matches = sum(any(abs(value * size - abs(amount)) <= size / 2 for value in column_values for amount in amounts if abs(amount) > size * 10) for amounts in known.values())
+            if matches >= 2 and number(printed):
+                found.add((printed, scale))
+    return found.pop() if len(found) == 1 else None
+
+
 def _note_reconciliation(ctx: "Context", fact: Fact) -> bool:
     """Code looks for the reconciliation table, because it decides which EBITDA sets the level (TECH_SPEC 7.1)."""
     if any(other.item == "ebitda_adjustments_published" for other in ctx.store.facts(ctx.case_id)):
         return False
     document_id = ctx.store.page(ctx.case_id, fact.page_id).document_id
     for page in ctx.store.pages(ctx.case_id, document_id):
-        lines = [line for line in page.text.split("\n") if " | " in line and re.search(r"\d", line)]
-        rows = [line.casefold() for line in lines]
-        target = next((line for line in lines if re.match(r"\W*adjusted ebitda\b(?! margin)", line, re.I)), None)
-        starts = any(re.match(r"\W*(net\s+\(?(income|loss|profit)|\(?(loss|profit)\)?\s.*for the (year|period))", row) for row in rows)
-        if target and starts and sum(any(word in row for row in rows) for word in _BRIDGE) >= 3:
+        if target := reconciliation_row(page.text):
             ctx.store.add_fact(ctx.case_id, question_id=fact.question_id, company=fact.company, scope=fact.scope, item="ebitda_adjustments_published", text_value="yes", page_id=page.id, quote=target[:400], saved_by="code")
             return True
     return False
