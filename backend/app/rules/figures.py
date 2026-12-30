@@ -179,10 +179,25 @@ def _own_label(fact: Fact) -> bool:
     return fact.item.replace("_", " ") in fact.quote[:120].casefold().replace("-", " ")
 
 
+# The balance sheet line that a figure means, where the notes print a similar one. A live run took long-term borrowings from a note
+# that still held the part due this year, and counted that part twice.
+_RIGHT_ROW = {"long_term_borrowings": re.compile(r"exclud\w* (the )?current|non-?current|less:? (the )?current", re.I),
+              "short_term_borrowings": re.compile(r"current (portion|part|maturit)", re.I)}
+
+
+NET_INVESTING = re.compile(r"net cash[^|\n]*invest", re.I)
+
+
+def _wrong_row(fact: Fact) -> bool:
+    if fact.item == "capital_spending":
+        return bool(NET_INVESTING.search(fact.quote))  # Sales and other investments are netted in it
+    return fact.item in _RIGHT_ROW and not _RIGHT_ROW[fact.item].search(fact.quote)
+
+
 def _rank(fact: Fact, sources: dict[str, SourceInfo], prefer: frozenset[str]) -> tuple:
     source = sources.get(fact.id, SourceInfo("D"))
     newest = -(source.published_on.toordinal() if source.published_on else 0)
-    return (fact.id not in prefer, {"group": 0, "company": 1, "segment": 2}[fact.scope], TIER_ORDER[source.tier], not fact.restated, newest, not _own_label(fact), _caution(fact), fact.id)
+    return (fact.id not in prefer, {"group": 0, "company": 1, "segment": 2}[fact.scope], _wrong_row(fact), TIER_ORDER[source.tier], not fact.restated, newest, not _own_label(fact), _caution(fact), fact.id)
 
 
 def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: str, *, allow_claims: bool = False, prefer: Iterable[str] = (), years: int = 4) -> History:

@@ -9,7 +9,7 @@ from app.rules.figures import D, Fig
 from app.rules.lender import Covenant, test_covenant as covenant_test
 from app.rules.verdict import count_high, label, step
 
-from .builders import fact, gds_evidence
+from .builders import document, fact, gds_evidence
 from .conftest import make_case, make_questions
 
 
@@ -128,6 +128,47 @@ def test_debt_is_never_understated_by_missing_leases_or_bonds(change, note):
     ratio = run_rules(evidence).ratio("L4")
     assert ratio.display == "8.80x"
     assert note is None or any(note in text for text in ratio.notes), ratio.notes
+
+
+def test_net_investing_cash_is_never_capital_spending():
+    """Seen live: RMB 3,040 million of net investing cash lowered maintenance capex, and L16 looked like a pass at 1.07x."""
+    evidence = gds_evidence(make_case(), make_questions("lender"))
+    evidence.documents["page_B"] = document("B", "results_announcement")
+    evidence.facts = [item for item in evidence.facts if item.item != "capital_spending"]
+    for value, page, quote in (("3039.999", "page_A", "Net cash used in investing activities from continuing operations | (3,039,999)"), ("4610.594", "page_B", "Purchase of property and equipment and land use rights | (4,610,594)")):
+        evidence.facts.append(fact("capital_spending", value, case=evidence.case, page=page, id=f"fact_{value}").model_copy(update={"quote": quote}))
+    assert run_rules(evidence).ratio("L16").display == "0.90x"
+
+
+NOTE_11 = [  # What one live run stored: the results announcement, and a note of the annual report that splits borrowings in another way
+    ("short_term_borrowings", "2951.7", "B", "comprised of short-term borrowings and the current portion of long-term borrowings of RMB2,951.7 million"),
+    ("short_term_borrowings", "411.402", "A", "Short-term borrowings | 1,798,531 | 411,402"),
+    ("long_term_borrowings", "23363.2", "B", "comprised of long-term borrowings (excluding current portion) of RMB23,363.2 million"),
+    ("long_term_borrowings", "25903.545", "A", "Secured long-term borrowings | 24,418,360 | 25,648,559 24,449,103 | 25,903,545"),
+    ("finance_leases_current", "697.1", "B", "x" * 9), ("finance_leases_noncurrent", "7054.0", "B", "x" * 9), ("convertible_bonds_noncurrent", "12144.4", "B", "x" * 9)]
+
+
+@pytest.mark.parametrize("left_out, totals", [
+    ((), {"short_term_debt": "3648.9", "long_term_debt": "42561.6", "total_debt_reported": "46210.4"}),  # As it was: L4 came out at 9.27x
+    ((), {"total_debt_reported": "46210.4"}), ((), {}),  # The right rows are enough
+    (("23363.2", "2951.7"), {"short_term_debt": "3648.9", "long_term_debt": "42561.6", "total_debt_reported": "46210.4"}),  # Only the wrong rows, but the totals agree
+])
+def test_the_part_due_this_year_is_never_counted_twice(left_out, totals):
+    evidence = gds_evidence(make_case(), make_questions("lender"))
+    evidence.facts = [item for item in evidence.facts if item.item not in ("short_term_debt", "long_term_debt")] + [fact(item, value, case=evidence.case) for item, value in totals.items()]
+    evidence.documents["page_B"] = document("B", "results_announcement")
+    evidence.facts += [fact(item, value, case=evidence.case, page=f"page_{tier}", id=f"fact_{item}_{value}").model_copy(update={"quote": quote}) for item, value, tier, quote in NOTE_11 if value not in left_out]
+    results = run_rules(evidence)
+    assert (results.ratio("L4").display, results.ratio("L3").display, results.ratio("L5").display) == ("8.80x", "6.15x", "3.81x")
+
+
+def test_totals_that_agree_but_leave_out_the_bonds_are_not_believed():
+    """Bank loans alone can add up to "total borrowings" too. Leases and bonds would then be hidden."""
+    change = {**PARTS, "short_term_debt": "2951.734", "long_term_debt": "23363.213", "total_debt_reported": "26314.947"}
+    evidence = gds_evidence(make_case(), make_questions("lender"))
+    evidence.facts = [item for item in evidence.facts if item.item not in change] + [fact(item, value, case=evidence.case) for item, value in change.items()]
+    ratio = run_rules(evidence).ratio("L4")
+    assert ratio.display == "8.80x" and any("more than the company's own total" in note for note in ratio.notes)
 
 
 # ------------------------------------------------------------------ (b) covenants

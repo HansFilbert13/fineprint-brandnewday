@@ -24,7 +24,7 @@ figures:
   one_off_gains_after_tax: {kind: flow, text: "Bank: the same one-off gains after tax, if the bank says so. Many are free of tax"}
   one_off_losses: {kind: flow, text: "One-off losses other than impairment, as a positive number"}
   operating_cash_flow: {kind: flow, text: "Net cash from operating activities"}
-  capital_spending: {kind: flow, text: "All cash paid for property, equipment, land use rights and intangibles, as a positive number"}
+  capital_spending: {kind: flow, text: "All cash paid for property, equipment, land use rights and intangibles, as a positive number. Never net cash used in investing activities"}
   maintenance_capex: {kind: flow, text: "Maintenance capital spending, only if the company states it"}
   capex_next_12m: {kind: flow, text: "The company's guidance for next year's capital spending"}
   working_capital_change: {kind: flow, text: "Cash effect of working capital changes. Positive if it added cash"}
@@ -37,8 +37,8 @@ figures:
   short_term_debt: {kind: balance, text: "The company's own stated TOTAL of short-term debt, with finance leases and convertible bonds. Not the balance sheet line for borrowings alone"}
   long_term_debt: {kind: balance, text: "The company's own stated TOTAL of long-term debt, with finance leases and convertible bonds. Not the balance sheet line for borrowings alone"}
   total_debt_reported: {kind: balance, text: "The company's own stated total debt or total indebtedness"}
-  short_term_borrowings: {kind: balance, text: "Balance sheet line: short-term borrowings and the current part of long-term borrowings, without leases or bonds"}
-  long_term_borrowings: {kind: balance, text: "Balance sheet line: long-term borrowings without the current part, leases or bonds"}
+  short_term_borrowings: {kind: balance, text: "Balance sheet line: short-term borrowings AND the current portion of long-term borrowings together, without leases or bonds"}
+  long_term_borrowings: {kind: balance, text: "Balance sheet line: long-term borrowings EXCLUDING the current portion, without leases or bonds. Not the total in the note on borrowings, which still holds the part due this year"}
   finance_leases_current: {kind: balance, text: "Finance lease and other financing obligations due in 12 months"}
   finance_leases_noncurrent: {kind: balance, text: "Finance lease and other financing obligations due after 12 months"}
   convertible_bonds_current: {kind: balance, text: "Convertible bonds and notes due in 12 months"}

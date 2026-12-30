@@ -85,7 +85,7 @@ If the platform authorises the other two, change the two lines in `config/settin
 
 Real models on real filings made mistakes that no offline test had shown. Code now handles each of them:
 
-- **Debt** is added up from its parts and checked against the company's stated total, so a line for "borrowings" alone can't hide leases or bonds.
+- **Debt** is added up from its parts and checked against the company's stated totals. A line for "borrowings" alone can't hide leases or bonds, and the part of a long loan that is due this year is never counted twice.
 - **Standard figures** that the researchers missed are filled in from the company's XBRL data at the SEC, each with its page and quote.
 - **Adjusted EBITDA**, which sets L3, L4 and the core tests when a company publishes it, is read by code from the company's own reconciliation table if the researchers miss it. The column is found by the year's depreciation and net profit.
 - **One date for the balance sheet.** Figures from two dates are never mixed, and one stray figure can't change which year the accounts are for. A start-up's runway uses its newest cash, with the prepaid money and the burn of the same date.
@@ -94,6 +94,7 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 - **A percentage** is never saved as an amount, and an unfinished note is never saved as a fact. "Cost efficiency ratio (%) | 50.2" is 50.2%, not 5,020%.
 - **A tax charge** printed in brackets stays a charge. Read as a credit, it would add to the cash that repays a loan. A real tax credit isn't counted as cash either.
 - **Pre-tax profit** is net profit + tax where the reported line leaves out associates, as in A13.1.
+- **Capital spending** is never taken from "net cash used in investing activities", where sales are netted off. That would make the core tests look better than they are.
 - **Hidden text** in web pages and filings is skipped, but a page that sets its text size line by line, such as HSBC's annual report, is read in full.
 - **A researcher that only reads** is told halfway to save what it has found. If a figure that the decision turns on is still missing after round 1, round 2 looks for it by name (`key_figures` in `settings.yaml`).
 - **A record with a different name**, such as a parent company, never replaces the company the user typed.

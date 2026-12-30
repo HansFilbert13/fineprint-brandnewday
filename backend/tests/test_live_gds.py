@@ -96,6 +96,7 @@ def test_gds_2025_lender_from_intake_to_export(server):
     print({code: ratios[code]["display"] for code in ratios if code.startswith("L")}, [(finding["severity"], finding["code"], finding["family"]) for finding in data["findings"]], data["verdict"], sep="\n", flush=True)
     assert data["verdict"]["verdict"] in ("lend_with_conditions", "no_lend_for_now")
     assert abs(float(ratios["L4"]["value"]) - 8.80) < 0.1 and abs(float(ratios["L3"]["value"]) - 6.15) < 0.1  # Only a test tolerance, not a calculation
+    assert 0 < float(ratios["L16"]["value"]) < 1 <= float(ratios["L17"]["value"])  # A13.7: only one of the two core tests fails
     assert ratios["L18"]["level"] == "healthy"  # GDS had positive operating cash flow in both years
     assert all((source["published_on"] or "") <= CUT_OFF for source in data["sources"])  # Nothing published later was used
     sentences = [sentence for section in data["report"]["sections"] for sentence in section["sentences"] if sentence["kind"] == "fact"]

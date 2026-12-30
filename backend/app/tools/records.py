@@ -11,7 +11,7 @@ from pydantic import Field, field_validator
 from ..data.quotes import in_percentage_row, is_percentage, number_in_quote
 from ..data.store import new_id
 from ..rules.compare import compare, compare_words
-from ..rules.figures import company_words, fact_amount
+from ..rules.figures import NET_INVESTING, company_words, fact_amount
 from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
 from ..settings import config, event_rules, figure_names
 from .base import Arguments, ToolProblem, tool
@@ -115,6 +115,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     if value is not None:
         if not number_in_quote(value, args.quote):
             raise ToolProblem(f"The number {value} isn't in the quote. Give the number as printed on the page, and set scale to match the page")
+        if args.item == "capital_spending" and any(NET_INVESTING.search(row) and number_in_quote(value, row) for row in args.quote.split("\n")):
+            raise ToolProblem("Net cash used in investing activities isn't capital spending, because sales and other investments are taken off it. Save the payments for property, equipment, land and intangibles instead")
         percentage = is_percentage(value, args.quote)
         if known and known["kind"] == "rate" and (percentage or in_percentage_row(value, args.quote) or abs(Decimal(value)) > known.get("highest_as_ratio", Decimal("Infinity"))):
             unit = "percent"

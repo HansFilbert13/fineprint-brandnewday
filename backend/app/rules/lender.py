@@ -59,9 +59,24 @@ def total_borrowings(figures: Figures) -> tuple[Fig | None, Fig | None, Fig | No
             return built.noted(f"{total.replace('_', ' ').capitalize()} leaves out leases or bonds, so its parts are added up instead")
         return stated
 
-    short = side("short_term_debt", "short_term_borrowings", "finance_leases_current", "convertible_bonds_current")
-    long = side("long_term_debt", "long_term_borrowings", "finance_leases_noncurrent", "convertible_bonds_noncurrent")
-    reported, total = figures.get("total_debt_reported"), plus(short, long) if short and long else None
+    def holds_everything(total: str, line: str, *others: str) -> bool:
+        """False if a "total" is no more than the borrowings line, although there are leases or bonds as well."""
+        stated, main = figures.get(total), figures.get(line)
+        extras = any(figures.get(name) and figures.get(name).value > 0 for name in others)
+        return stated is not None and (main is None or stated.value > main.value or (not extras and stated.value == main.value))
+
+    now = ("short_term_debt", "short_term_borrowings", "finance_leases_current", "convertible_bonds_current")
+    later = ("long_term_debt", "long_term_borrowings", "finance_leases_noncurrent", "convertible_bonds_noncurrent")
+    reported = figures.get("total_debt_reported")
+    if reported and holds_everything(*now) and holds_everything(*later):
+        stated = figures.get("short_term_debt") + figures.get("long_term_debt")
+        if abs(stated.value - reported.value) <= reported.value * _ROUNDING:
+            # Three of the company's own totals agree, so nothing is missing and nothing is counted twice.
+            return figures.get("short_term_debt"), figures.get("long_term_debt"), stated
+    short, long = side(*now), side(*later)
+    total = plus(short, long) if short and long else None
+    if reported and total and total.value > reported.value * (1 + _ROUNDING):
+        total = total.noted("The parts add up to more than the company's own total debt. Either that total leaves something out, or a part is counted twice")
     if reported and (total is None or total.value < reported.value * (1 - _ROUNDING)):
         return short, long, reported.noted("The company's own total debt is used, because the parts that were found add up to less" if total else "The company's own total debt is used")
     return short, long, total

@@ -271,6 +271,16 @@ def test_a_share_is_read_as_a_percentage_when_the_page_means_one(store, case, it
     assert store.facts(case.id)[0].value == kept and fact_amount(store.facts(case.id)[0]) == Decimal(expected)
 
 
+def test_net_investing_cash_is_refused_as_capital_spending(store, case):
+    ctx = make_context(store, case)
+    rows = "Net cash used in investing activities from continuing operations | (4,515,590) | (3,039,999)\nPurchase of property and equipment and land use rights | (4,610,594)"
+    page = add_page(store, case, rows)
+    fact = dict(question_id="LEN-2", item="capital_spending", currency="RMB", scale="thousand", period_start="2025-01-01", period_end="2025-12-31", page_id=page)
+    assert "isn't capital spending" in call_tool(ctx, "financial", "save_fact", {**fact, "value": "(3,039,999)", "quote": rows.split("\n")[0]})["error"]
+    assert call_tool(ctx, "financial", "save_fact", {**fact, "value": "(4,610,594)", "quote": rows})["fact_id"]
+    assert [item.value for item in store.facts(case.id)] == ["4610594"]
+
+
 def test_last_years_figure_keeps_its_own_name(store, case):
     ctx = make_context(store, case)
     page = add_page(store, case, "Customer accounts | 1,654,955 | 1,611,647\nDividend per share | 0.05 | 0.17")
