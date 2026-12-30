@@ -34,7 +34,15 @@ def tax_rate(figures: Figures) -> Fig | None:
 
 
 def pre_tax_profit(figures: Figures) -> Fig | None:
-    return figures.get("pre_tax_profit") or (figures.get("net_profit") + figures.get("income_tax_expense") if figures.get("net_profit") and figures.get("income_tax_expense") else None)
+    """Net profit + tax where that is higher than the reported line (A13.1). Under US GAAP the line often leaves out associates' profit,
+    which is inside net profit. A live run found RMB 713 million for GDS, against 1,429 million with its associates."""
+    reported, net, tax = figures.get("pre_tax_profit"), figures.get("net_profit"), figures.get("income_tax_expense")
+    built = net + tax if net and tax else None
+    if reported is None or built is None:
+        return reported or built
+    if built.value <= reported.value + abs(reported.value) / 100:
+        return reported
+    return built.noted("Pre-tax profit worked out as net profit + tax, because the reported line leaves out part of the profit")
 
 
 def cost_of_equity(figures: Figures, intake: Intake) -> Fig | None:
@@ -191,14 +199,14 @@ def yearly_return(value: Decimal, price: Decimal, required: Decimal) -> Decimal:
     rule = config()["equity"]
     if value <= 0:
         return Decimal(-1)
-    share = value * (1 - rule["trading_cost_round_trip"]) / price
+    share = value * (1 - rule["trading_cost"]) / price
     return share ** (ONE / rule["dcf"]["years_to_value"]) * (1 + required) - 1
 
 
 def scenario_return(targets: list[tuple[Decimal, Decimal]], dividends: Decimal, price: Decimal, years: Decimal) -> Decimal:
     """Probability-weighted total return, after trading costs, turned into a yearly figure."""
     total = sum((probability * ((target + dividends) / price - 1) for target, probability in targets), ZERO)
-    return annualise(total - config()["equity"]["trading_cost_round_trip"], years)
+    return annualise(total - config()["equity"]["trading_cost"], years)
 
 
 def annualise(total: Decimal, years: Decimal) -> Decimal:
@@ -233,9 +241,9 @@ def starting_cash(history: History) -> Fig | None:
         free = free - figures.get("working_capital_change") if figures.get("working_capital_change") else free.noted("Working capital changes not found, so not taken out", estimate=True)
         rate = tax_rate(figures)
         keep = ONE - rate.value if rate else ONE
-        if paid := figures.get("interest_paid_in_operating_cash_flow"):
+        if paid := figures.get("interest_paid"):
             free = free + paid * keep
-        if got := figures.get("interest_received_in_operating_cash_flow"):
+        if got := figures.get("interest_received"):
             free = free - got * keep
         return free
 
@@ -269,7 +277,7 @@ class Bridge:
 def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_cost: Fig | None, required: Decimal, out: Valuation) -> tuple[Method, Decimal, Decimal] | None:
     """Returns the method with its expected and bear-case yearly returns."""
     figures, rule = history.current, config()["equity"]
-    recipe, floor = rule["dcf"], rule["required_return_floor"]
+    recipe, floor = rule["dcf"], rule["minimum_rate"]
     cash, rate = starting_cash(history), exchange(figures, intake)
     shares = figures.get("shares_diluted") or figures.get("shares_outstanding")
     sold = growth(figures.get("revenue"), history.before.get("revenue") if history.before else None)
@@ -404,7 +412,7 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False) -
         out.price = None
         return out
     price, base, equity_cost = out.price, clean_base(figures, history), cost_of_equity(figures, intake)
-    floor = rule["required_return_floor"]
+    floor = rule["minimum_rate"]
     out.required_return = max(equity_cost.value, floor) if equity_cost else floor
     out.required_is_estimate = equity_cost is None
     if equity_cost is None:
@@ -417,7 +425,7 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False) -
         pairs = [(D(case.price), D(case.probability)) for case in cases.values()]
         dividends, years = D(intake.expected_dividends or "0"), D(intake.holding_years or "1")
         expected = scenario_return(pairs, dividends, price.value, years)
-        bear = annualise((D(cases["bear"].price) + dividends) / price.value - 1 - rule["trading_cost_round_trip"], years)
+        bear = annualise((D(cases["bear"].price) + dividends) / price.value - 1 - rule["trading_cost"], years)
         weighted = sum((target * chance for target, chance in pairs), ZERO)
         notes = ["Target prices and probabilities are the user's own judgement"]
         if intake.expected_dividends is None:

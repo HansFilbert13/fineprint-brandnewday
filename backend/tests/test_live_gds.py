@@ -92,9 +92,10 @@ def test_gds_2025_lender_from_intake_to_export(server):
     filings = [source for source in data["sources"] if source["kind"] == "filing" and "sec.gov" in (source["url"] or "")]
     assert filings and any(source["document_type"] == "results_announcement" for source in filings) and any(source["document_type"] == "annual_report" for source in filings)
     ratios = {ratio["code"]: ratio for ratio in data["ratios"] if ratio["case_name"] == "base" and ratio["variant"] == "main"}
-    print({code: ratios[code]["display"] for code in ratios if code.startswith("L")}, data["verdict"], sep="\n", flush=True)
-    assert data["verdict"]["verdict"] in ("lend_with_conditions", "need_more_information")
+    print({code: ratios[code]["display"] for code in ratios if code.startswith("L")}, [(finding["severity"], finding["code"], finding["family"]) for finding in data["findings"]], data["verdict"], sep="\n", flush=True)
+    assert data["verdict"]["verdict"] in ("lend_with_conditions", "no_lend_for_now")
     assert abs(float(ratios["L4"]["value"]) - 8.80) < 0.1 and abs(float(ratios["L3"]["value"]) - 6.15) < 0.1  # Only a test tolerance, not a calculation
+    assert ratios["L18"]["level"] == "healthy"  # GDS had positive operating cash flow in both years
     assert all((source["published_on"] or "") <= CUT_OFF for source in data["sources"])  # Nothing published later was used
     sentences = [sentence for section in data["report"]["sections"] for sentence in section["sentences"] if sentence["kind"] == "fact"]
     supported = sum(sentence["citation_result"] == "supported" for sentence in sentences)

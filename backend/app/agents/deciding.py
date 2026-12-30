@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..data.store import OwnerStore, new_id
 from ..rules.engine import Evidence, Results, run_rules
-from ..rules.verdict import RANKED, Allowed, VerdictInputs, apply_judgements, best_verdict, check_decision, label, more_cautious, rank, step, strictest
+from ..rules.verdict import RANKED, Allowed, VerdictInputs, apply_judgements, best_verdict, check_decision, label, missing_information, more_cautious, rank, step, strictest
 from ..schemas import Decision, Finding
 from ..settings import config
 from ..tools.records import describe_fact, page_sources
@@ -41,8 +41,8 @@ def _brief(ctx: "Context", inputs: VerdictInputs, allowed: Allowed, findings: li
     ratios, sources = ctx.store.ratios(ctx.case_id), page_sources(ctx)
     facts = ctx.store.facts(ctx.case_id)
     shown = [ratio for ratio in ratios if ratio.result != "not_found"]
-    return {**case_facts(ctx), "allowed_verdicts_most_positive_first": RANKED[inputs.goal], "best_verdict_allowed": allowed.verdict, "rule_used": allowed.row, "rule_reasons": allowed.reasons, "conditions": allowed.conditions,
-            "confidence": f"{inputs.confidence}: {inputs.confidence_reason}", "findings": [finding.model_dump(include={"id", "code", "area", "severity", "confirmed", "can_lower", "summary"}) for finding in findings],
+    return {**case_facts(ctx), "allowed_verdicts_most_positive_first": RANKED[inputs.goal], "best_verdict_allowed": allowed.verdict, "missing_information": allowed.missing_information, "rule_used": allowed.row, "rule_reasons": allowed.reasons, "conditions": allowed.conditions,
+            "confidence": f"{inputs.confidence}: {inputs.confidence_reason}", "findings": [finding.model_dump(include={"id", "code", "family", "severity", "confirmed", "can_lower", "summary"}) for finding in findings],
             "ratios": [{name: value for name, value in {"code": ratio.code, "case": ratio.case_name, "variant": ratio.variant, "value": ratio.display, "level": ratio.level, "sector_level": ratio.sector_level, "estimate": ratio.estimate or None, "notes": ratio.notes or None}.items() if value is not None} for ratio in shown],
             "not_found": sorted({ratio.code for ratio in ratios if ratio.result == "not_found" and ratio.case_name == "base"}),
             "open_conflicts": [conflict.model_dump(include={"id", "question_id", "type", "likely_explanation", "settling_action", "severity"}) for conflict in ctx.store.conflicts(ctx.case_id) if conflict.state == "open"],
@@ -93,7 +93,7 @@ def run_decision(ctx: "Context", inputs: VerdictInputs) -> str:
     verdict = more_cautious(inputs.goal, runs[0].verdict, final_allowed.verdict)
     ctx.store.save_results(ctx.case_id, ctx.store.ratios(ctx.case_id), after)
     final = runs[0].model_copy(update={"id": new_id("dec"), "run_number": count + 1, "judgements": judgements, "verdict": verdict, "best_verdict_allowed": final_allowed.verdict, "rule_used": final_allowed.row, "final_draft_verdict": verdict,
-                                       "confidence": inputs.confidence, "confidence_reason": inputs.confidence_reason, "decided_by": "agent", "problems": []})
+                                       "missing_information": missing_information(inputs.goal, verdict, final_allowed),                                       "confidence": inputs.confidence, "confidence_reason": inputs.confidence_reason, "decided_by": "agent", "problems": []})
     ctx.store.add_decision(ctx.case_id, final)
     ctx.say("decision", f"Draft verdict: {label(inputs.goal, verdict)}")
     return "writing"
@@ -124,7 +124,8 @@ def person_decides(store: OwnerStore, case_id: str, inputs: VerdictInputs, verdi
     base = next((run for run in runs if run.verdict == verdict), runs[0] if runs else None)
     return store.add_decision(case_id, Decision(
         id=new_id("dec"), run_number=len(runs) + 1, judgements=base.judgements if base else [], verdict=verdict, reasons_for=base.reasons_for if base else [], reasons_against=base.reasons_against if base else [],
-        would_change_verdict=base.would_change_verdict if base else [], best_verdict_allowed=allowed.verdict, rule_used=allowed.row, final_draft_verdict=verdict, confidence=inputs.confidence, confidence_reason=inputs.confidence_reason, decided_by="person",
+        would_change_verdict=base.would_change_verdict if base else [], best_verdict_allowed=allowed.verdict, rule_used=allowed.row, final_draft_verdict=verdict, missing_information=missing_information(inputs.goal, verdict, allowed),
+        confidence=inputs.confidence, confidence_reason=inputs.confidence_reason, decided_by="person",
         problems=[f"A person chose this. Reason: {reason}", *(["It is more positive than the best verdict allowed by the rules"] if beyond else [])]))
 
 

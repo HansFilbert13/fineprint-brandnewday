@@ -74,6 +74,35 @@ def exported(client, headers, case_id) -> dict[str, str]:
     return {"pdf": "\n".join(pages), "docx": words, "pages": pages, "name": pdf.headers["content-disposition"]}
 
 
+def test_a_decision_that_waits_for_information_says_so(tmp_path):
+    with make_client(tmp_path, ScriptedModels(verdicts=("no_lend_for_now",) * 3)) as client:
+        alice = register(client, "alice")
+        verdict = client.get(f"/api/cases/{approved_run(client, alice)}/report", headers=alice).json()["verdict"]
+        assert (verdict["verdict"], verdict["label"], verdict["step"], verdict["missing_information"]) == ("no_lend_for_now", "No lend for now", "Hold for information", True)
+
+
+def test_a_bank_is_tested_with_bank_ratios(tmp_path):
+    models = ScriptedModels(verdicts=("no_lend_for_now",) * 3)
+    with make_client(tmp_path, models) as client:
+        alice = register(client, "alice")
+        case_id = new_case(client, alice)
+        client.post(f"/api/cases/{case_id}/runs", headers=alice)
+        until(client, alice, case_id, "awaiting_approval")
+        plan = client.get(f"/api/cases/{case_id}/plan", headers=alice).json()
+        assert plan["company_type"] == "ordinary"
+        assert client.put(f"/api/cases/{case_id}/plan", json={"company": plan["company"], "company_type": "bank"}, headers=alice).json()["company_type"] == "bank"
+        client.post(f"/api/cases/{case_id}/plan/approve", headers=alice)
+        until(client, alice, case_id, "awaiting_review")
+        data = client.get(f"/api/cases/{case_id}/report", headers=alice).json()
+    asked = json.loads(models.seen["researcher_financial"][0][1]["content"])
+    assert asked["company_type"] == "bank" and {"cet1_ratio", "latest_quarter_profit"} <= set(asked["figure_names"]) and "adjusted_ebitda" not in asked["figure_names"]
+    codes = {ratio["code"] for ratio in data["ratios"]}
+    assert {f"K{number}" for number in range(1, 10)} <= codes and not any(code.startswith("L") for code in codes)
+    assert data["verdict"]["rule_reasons"] == ["K1 can't be calculated"]
+    asked_for = " ".join(gap["request"] for gap in data["gaps"])
+    assert "CET1 requirement, with buffers" in asked_for and "profit or loss of the latest quarter" in asked_for  # After the second look, the user is asked
+
+
 def test_the_whole_journey(server):
     alice = register(server, "alice")
     case_id = approved_run(server, alice)
@@ -83,6 +112,7 @@ def test_the_whole_journey(server):
     assert len(data["report"]["sections"]) == 8 and len(data["coverage"]) == 12 and data["sources"] and data["models"]["research"]
     ratio = next(item for item in data["ratios"] if item["code"] == "L3" and item["variant"] == "main")
     assert ratio["display"] == "6.15x" and ratio["formula"] and ratio["input_fact_ids"]
+    assert next(item for item in data["ratios"] if item["code"] == "L18")["level"] == "healthy" and data["findings"][0]["family"] and data["verdict"]["missing_information"] is False
     fact = next(item for item in data["facts"] if item["id"] == ratio["input_fact_ids"][0])
     page = server.get(f"{base}/pages/{fact['page_id']}?fact_id={fact['id']}", headers=alice).json()
     assert page["page"]["text"][page["quote_start"]:page["quote_end"]].replace(" ", "") == fact["quote"].replace(" ", "")
@@ -100,12 +130,12 @@ def test_the_whole_journey(server):
     edited = review(target_type="sentence", target_id=sentence["id"], action="edit", after="Cash was RMB 14,306.0 million at 31 December 2025.").json()
     assert edited["before"] == sentence["text"]
     final = data["decisions"][-1]["id"]
-    assert review(target_type="verdict", target_id=final, action="override", after="dont_lend").status_code == 422
+    assert review(target_type="verdict", target_id=final, action="override", after="no_lend").status_code == 422
     assert review(target_type="verdict", target_id=final, action="override", after="nonsense", reason="No good").status_code == 422
-    assert review(target_type="verdict", target_id=final, action="override", after="dont_lend", reason="Sector limit reached").json()["before"] == "lend_with_conditions"
+    assert review(target_type="verdict", target_id=final, action="override", after="no_lend", reason="Sector limit reached").json()["before"] == "lend_with_conditions"
     assert review(target_type="finding", target_id="find_madeup", action="accept").status_code == 404
     done = server.post(f"{base}/reviews/finish", headers=alice).json()
-    assert done["stage"] == "reviewed" and done["draft_verdict"] == "dont_lend"
+    assert done["stage"] == "reviewed" and done["draft_verdict"] == "no_lend"
     assert review(target_type="finding", target_id=finding, action="accept").json()["code"] == "wrong_stage"
 
     reviewed = exported(server, alice, case_id)
@@ -130,12 +160,12 @@ def test_progress_stream(server):
 
 
 def test_a_split_result_is_settled_by_a_person(tmp_path):
-    with make_client(tmp_path, ScriptedModels(verdicts=("lend_with_conditions", "need_more_information", "lend_with_conditions"))) as client:
+    with make_client(tmp_path, ScriptedModels(verdicts=("lend_with_conditions", "no_lend_for_now", "lend_with_conditions"))) as client:
         alice = register(client, "alice")
         case_id = approved_run(client, alice, "needs_person")
         assert client.get(f"/api/cases/{case_id}/export", headers=alice).json()["code"] == "report_not_ready"
         assert client.post(f"/api/cases/{case_id}/decide", json={"verdict": "maybe", "reason": "long enough reason"}, headers=alice).status_code == 422
-        assert client.post(f"/api/cases/{case_id}/decide", json={"verdict": "need_more_information", "reason": "The debt list has no dates"}, headers=alice).status_code == 202
+        assert client.post(f"/api/cases/{case_id}/decide", json={"verdict": "no_lend_for_now", "reason": "The debt list has no dates"}, headers=alice).status_code == 202
         until(client, alice, case_id, "awaiting_review")
         data = client.get(f"/api/cases/{case_id}/report", headers=alice).json()
         assert data["verdict"]["decided_by"] == "person" and data["verdict"]["label"] == "No lend for now"

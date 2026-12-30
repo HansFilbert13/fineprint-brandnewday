@@ -48,6 +48,13 @@ def number_in_quote(value: str, quote: str) -> bool:
     return False
 
 
+def in_percentage_row(value: str, quote: str) -> bool:
+    """True if the number's row is named as a percentage, such as "Cost efficiency ratio (%) | 50.2"."""
+    rows = [row for row in quote.split("\n") if number_in_quote(value, row)]
+    names = [re.split(r"\||(?<=[)%\s])(?=[-(]?\d)", unicodedata.normalize("NFKC", row), maxsplit=1)[0] for row in rows]
+    return bool(names) and all(re.search(r"%|per ?cent", name, re.I) for name in names)
+
+
 def is_percentage(value: str, quote: str) -> bool:
     """True if every place the number is printed in the quote is followed by a percent sign."""
     wanted = value.lstrip("-")

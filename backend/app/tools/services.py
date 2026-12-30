@@ -45,7 +45,7 @@ class Filing:
 
 
 ANNUAL_FORMS = ("20-F", "20-F/A", "10-K", "10-K/A", "40-F")
-FILE_LIMIT = 40 * 1024 * 1024
+FILE_LIMIT = config()["limits"]["filing_mb"] * 1024 * 1024
 
 
 class Edgar:

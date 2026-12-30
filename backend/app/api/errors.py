@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
 from ..data.encryption import DecryptionError, KeyDropped
-from ..data.store import DuplicateDocument, NotFound, Refused
+from ..data.store import DuplicateDocument, NotFound, OldDatabase, Refused
 
 log = logging.getLogger("finerint")
 _CODES = {400: "bad_request", 401: "not_logged_in", 403: "forbidden", 404: "not_found", 405: "method_not_allowed", 409: "conflict", 413: "too_large", 415: "unsupported_file", 422: "invalid_input", 429: "too_many_requests"}
@@ -59,6 +59,10 @@ def add_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(Refused)
     async def _refused(_: Request, error: Refused):
         return reply(422, str(error), "refused")
+
+    @app.exception_handler(OldDatabase)
+    async def _old(_: Request, __: OldDatabase):
+        return reply(409, "This account's cases were saved by an older version of the app and can't be opened. Nothing was changed. The README says what to do", "old_data")
 
     @app.exception_handler(DuplicateDocument)
     async def _duplicate(_: Request, __: DuplicateDocument):

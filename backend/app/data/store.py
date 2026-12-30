@@ -37,7 +37,7 @@ READABLE: dict[str, dict[str, str]] = {
     "tool_calls": {"id": "TEXT PRIMARY KEY", "case_id": "case", "run_id": "TEXT", "created_at": "TEXT NOT NULL"},
 }
 ENCRYPTED: dict[str, tuple[str, ...]] = {
-    "cases": ("goal", "borrower_type", "company", "as_of_date", "report_language", "intake", "assumptions", "stage_reason", "company_matches", "pending_question"),
+    "cases": ("goal", "borrower_type", "company_type", "company", "as_of_date", "report_language", "intake", "assumptions", "stage_reason", "company_matches", "pending_question"),
     "documents": ("title", "publisher", "url", "kind", "document_type", "published_on", "retrieved_at", "tier", "fingerprint", "readable", "problem", "page_count", "origin", "content", "file_name"),
     "pages": ("label", "text", "scanned", "image"),
     "questions": ("code", "text", "researcher", "critical", "status_reason"),
@@ -80,6 +80,13 @@ class NotFound(Exception):
 
 class Refused(Exception):
     """The data breaks a storage rule. The message is safe to show to a user or an agent."""
+
+
+FORMAT = 6  # Raise this when stored records change in a way that older ones can't be read. Kept in PRAGMA user_version
+
+
+class OldDatabase(Exception):
+    """A database from an older build. It is never opened, changed or deleted by code."""
 
 
 class DuplicateDocument(Exception):
@@ -151,7 +158,11 @@ class OwnerStore:
     def _create_tables(self) -> None:
         case_link = "TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE"
         with self._borrow() as db:
+            used = db.execute("SELECT count(*) FROM sqlite_master WHERE type = 'table'").fetchone()[0] > 0
+            if used and (found := db.execute("PRAGMA user_version").fetchone()[0]) != FORMAT:
+                raise OldDatabase(f"stored data has format {found}, and this version needs {FORMAT}")
             db.execute("PRAGMA journal_mode=WAL")
+            db.execute(f"PRAGMA user_version={FORMAT}")
             for table, readable in READABLE.items():
                 columns = [f"{name} {case_link if kind == 'case' else kind}" for name, kind in readable.items()]
                 # The CHECK means the database itself refuses plain text in an encrypted column.

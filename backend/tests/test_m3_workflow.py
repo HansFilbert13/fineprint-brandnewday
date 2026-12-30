@@ -23,7 +23,7 @@ from app.tools import call_tool
 from .builders import fact
 from .conftest import GDS, make_case, make_questions
 from .fakes import FakeEdgar, FakeGleif, FakeSearch, make_context, web
-from .scripted import GLEIF, ScriptedModels, edgar
+from .scripted import GLEIF, Reply, ScriptedModels, call, edgar
 
 
 def start(store, models=None, **changes) -> Context:
@@ -127,7 +127,7 @@ def test_code_fills_in_reported_figures_that_the_researchers_missed(store):
 
     def forgetful(ctx, agent, messages, turn):
         reply = real(ctx, agent, messages, turn)
-        left_out = ("depreciation_amortisation", "lease_liabilities_current", "lease_liabilities_noncurrent")
+        left_out = ("depreciation_amortisation", "lease_liabilities_due_12m", "lease_liabilities_noncurrent")
         reply.calls = [item for item in reply.calls if json.loads(item.arguments).get("item") not in left_out]
         return reply
     models.researcher_financial = forgetful
@@ -148,11 +148,13 @@ def test_the_equity_goal_gives_a_different_report_from_the_same_company(store):
     final = store.decisions(ctx.case_id)[-1]
     # Interest cover and Debt load are both High, and two High families mean Sell for a share.
     assert final.final_draft_verdict == "sell" and final.rule_used == "High findings in two or more families"
-    assert "Draft verdict: Sell" in store.report(ctx.case_id).sections[0].sentences[0].text
+    summary = [sentence.text for sentence in store.report(ctx.case_id).sections[0].sentences[:2]]
+    assert "Draft verdict: Sell" in summary[0]
+    assert all(words in summary[1] for words in ("(E1) 3.51x", "(L16) 0.90x", "(L3) 6.15x"))  # The numbers that caused it, not only E1
 
 
 def test_the_startup_goal_runs_to_a_draft_report(store):
-    ctx = whole_run(store, ScriptedModels(verdicts=("progress",) * 3), goal="startup")
+    ctx = whole_run(store, ScriptedModels(verdicts=("invest",) * 3), goal="startup")
     assert ctx.case.stage in ("awaiting_review", "needs_person"), ctx.case.stage_reason
     ratios = {ratio.code: ratio for ratio in store.ratios(ctx.case_id)}
     assert ratios["S1"].display == "129.9 months" and ratios["S3"].result == "not_found"
@@ -178,7 +180,7 @@ def test_the_agent_cannot_go_above_the_best_verdict(store):
 
 
 def test_split_runs_go_to_a_person(store):
-    ctx = whole_run(store, ScriptedModels(verdicts=("lend_with_conditions", "need_more_information", "lend_with_conditions")))
+    ctx = whole_run(store, ScriptedModels(verdicts=("lend_with_conditions", "no_lend_for_now", "lend_with_conditions")))
     assert ctx.case.stage == "needs_person" and "different verdicts" in ctx.case.stage_reason
     assert store.report(ctx.case_id) is None
 
@@ -188,8 +190,48 @@ def test_an_unclear_high_finding_goes_to_a_person(store):
     assert ctx.case.stage == "needs_person" and "unclear" in ctx.case.stage_reason
 
 
-def test_lowering_l1_is_refused(store):
-    ctx = whole_run(store, ScriptedModels(answers={"L1": "lower"}))
+def test_round_2_looks_for_a_figure_that_the_decision_turns_on(store):
+    """Seen live with HSBC: every critical question was answered, but the bad loan ratio and the latest quarter weren't found."""
+    class Forgetful(ScriptedModels):
+        def researcher_financial(self, ctx, agent, messages, turn):
+            reply = super().researcher_financial(ctx, agent, messages, turn)
+            if ctx.round == 1:
+                reply.calls = [item for item in reply.calls if json.loads(item.arguments).get("item") not in ("cash_unrestricted", "adjusted_ebitda", "operating_profit")]
+            return reply
+
+    models = Forgetful()
+    ctx = whole_run(store, models)
+    assert ctx.case.stage == "awaiting_review", ctx.case.stage_reason
+    second = next(json.loads(messages[1]["content"]) for messages in models.seen["researcher_financial"] if json.loads(messages[1]["content"])["round"] == 2)
+    assert "cash_unrestricted (" in second["focus"] and "adjusted_ebitda (" in second["focus"] and "interest_expense" not in second["focus"]
+    assert {"LEN-2", "LEN-4"} <= {question["id"] for question in second["your_questions"]}
+    assert next(ratio for ratio in store.ratios(ctx.case_id) if ratio.code == "L17").result == "ok"
+
+
+def test_there_is_no_second_round_when_nothing_is_missing(store):
+    models = ScriptedModels()
+    whole_run(store, models)
+    assert {json.loads(messages[1]["content"])["round"] for messages in models.seen["researcher_financial"]} == {1}
+
+
+def test_a_researcher_who_only_reads_is_told_to_save_halfway(store):
+    """Seen live: 40 pages read, nothing saved, and three questions "not found"."""
+    class Reader(ScriptedModels):
+        def researcher_legal(self, ctx, agent, messages, turn):
+            if any(message["role"] == "user" and "Half of your time is used" in str(message["content"]) for message in messages[2:]):
+                return super().researcher_legal(ctx, agent, messages[:2] + [message for message in messages[2:] if message["role"] == "tool"][-1:], 1)
+            return Reply(calls=[call("edgar_search", kind="annual_report")])
+
+    models = Reader()
+    ctx = whole_run(store, models)
+    assert ctx.case.stage == "awaiting_review", ctx.case.stage_reason
+    notes = [message["content"] for turn in models.seen["researcher_legal"] for message in turn if message["role"] == "user" and "Half of your time" in str(message["content"])]
+    assert notes and "COM-1" in notes[0]
+    assert next(question for question in store.questions(ctx.case_id) if question.id == "COM-1").status == "verified"
+
+
+def test_lowering_a_failed_core_test_is_refused(store):
+    ctx = whole_run(store, ScriptedModels(answers={"L16": "lower"}))
     assert ctx.case.stage == "needs_person" and "can never be lowered" in ctx.case.stage_reason
 
 
@@ -330,6 +372,8 @@ def test_questions_about_a_loan_that_was_not_requested_are_not_searched_again(st
     case = store.add_case(make_case())
     store.set_questions(case.id, make_questions("lender", LEN_1="not_found", LEN_6="not_found", LEN_7="not_found"))
     ctx = make_context(store, case)
+    assert worth_another_round(ctx)  # Only for the key figures: this case has none yet
+    ctx.round = 2
     assert not worth_another_round(ctx) and not {"LEN-1", "LEN-6", "LEN-7"} & {question.id for question in relevant_questions(ctx)}
     store.update_case(case.id, intake=Intake(amount="5000000", currency="HKD", purpose="A new site", collateral="A building"))
     assert worth_another_round(ctx) and len(relevant_questions(ctx)) == 12
@@ -422,7 +466,7 @@ def test_no_model_name_or_threshold_is_written_in_code():
 
 def test_checklists_match_the_technical_specification():
     assert [rule["id"] for rule in checklist("lender")] == [f"COM-{n}" for n in range(1, 6)] + [f"LEN-{n}" for n in range(1, 8)]
-    assert len(checklist("equity")) == 11 and len(checklist("startup")) == 11
+    assert len(checklist("equity")) == 13 and len(checklist("startup")) == 11
 
 
 # ------------------------------------------------------------------ the real models

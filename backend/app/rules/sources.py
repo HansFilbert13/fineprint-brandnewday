@@ -51,7 +51,7 @@ def tier_for(document_type: str, borrower_type: str | None = "large", *, signed_
         return "A"
     if document_type == "management_accounts" and agrees_with_statements:
         return "B"
-    return sme if borrower_type == "sme" else large
+    return sme if borrower_type in ("sme", "startup", "new_business") else large  # A start-up uses the SME papers too (A3.11)
 
 
 def on_site(host: str, sites: list[str]) -> bool:
@@ -67,6 +67,8 @@ def web_document_type(url: str, company_website: str | None = None) -> str:
         return "company_announcement"  # A filing is the company's own statement. edgar_search knows which ones are audited
     if on_site(host, settings["official_hosts"]):
         return "regulator_record"
+    if on_site(host, settings["rating_agencies"]):
+        return "credit_rating"
     if on_site(host, settings["reliable_news"]):
         return "news"
     if on_site(host, settings["social_sites"]):

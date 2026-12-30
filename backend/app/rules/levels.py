@@ -11,7 +11,7 @@ from .figures import Fig
 
 NOT_FOUND, NOT_MEANINGFUL = "not_found", "not_meaningful"
 _FAMILY = {code: name for name, family in config()["families"].items() for code in family["ratios"]}
-EXCEPTIONS = {code for group in config()["asterisk_exceptions"].values() for code in group}
+EXCEPTIONS = {code for code, rule in config()["levels"].items() if rule.get("high_by_exception")}
 
 
 def family_of(code: str) -> str | None:
@@ -31,7 +31,7 @@ def grade(code: str, value: Decimal, limits: dict[str, Any] | None = None) -> st
 
 
 def cap(code: str, level: str | None) -> tuple[str | None, bool]:
-    """An asterisk level can't be High, apart from the four approved exceptions."""
+    """An asterisk level can't be High, apart from the five approved exceptions."""
     if level == "high" and not config()["levels"][code]["benchmark"] and code not in EXCEPTIONS:
         return "warning", True
     return level, False

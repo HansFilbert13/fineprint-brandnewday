@@ -81,7 +81,7 @@ def startup_ratios(history: History, intake: Intake) -> list[Ratio]:
         add("S5", share)
     committed = get("fixed_commitments")
     add("S6", committed / cash if committed and cash and cash.value > 0 else None)
-    one_off = get("one_off_event_revenue")
+    one_off = get("one_off_revenue")
     add("S7", one_off / revenue if one_off and revenue and revenue.value > 0 else None)
 
     # S8 reads paying customers together with gross margin.

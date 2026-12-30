@@ -58,6 +58,11 @@ def checklist(goal: str) -> list[dict[str, Any]]:
     return questions
 
 
+def figures_for(rule: dict[str, Any], company_type: str = "ordinary") -> list[str]:
+    """The figure names one checklist question needs. Banks and insurers have their own (A4.9)."""
+    return rule.get(f"{company_type}_figures", rule.get("figures", []))
+
+
 class ConfigurationError(RuntimeError):
     """A required secret is missing or malformed. The message never contains the value."""
 

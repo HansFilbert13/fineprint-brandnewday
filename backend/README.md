@@ -1,8 +1,8 @@
 # Backend: Goal-Based Due Diligence Agent
 
-A FastAPI server that plans, researches, calculates and writes a cited due diligence report for three goals: lender, listed equity and start-up. The [PRD](../PRD_Goal_Based_Due_Diligence_Agent.md) says what it does, the [technical specification](../TECH_SPEC.md) how the parts fit, and the [finance reference](../due_diligence_agent_finance_reference_1.md) holds every formula (Rule Version 5).
+A FastAPI server that plans, researches, calculates and writes a cited due diligence report for three goals: lender, listed equity and start-up. The [PRD](../PRD_Goal_Based_Due_Diligence_Agent.md) says what it does, the [technical specification](../TECH_SPEC.md) how the parts fit, and the [finance reference](../due_diligence_agent_finance_reference_1.md) holds every formula. The rules follow **Rule Version 6**, PRD 1.11 and the second draft of the technical specification.
 
-> Every verdict is a **draft recommendation. Not advice. A person decides.** The warning levels are **draft levels, not yet reviewed**.
+> Every verdict is a **draft recommendation. Not advice. A person decides.** The warning levels are **draft levels, not yet reviewed**. Dixon approved the five fixes of version 6. Hans still has to confirm them.
 
 ## Start it
 
@@ -29,6 +29,8 @@ Fill in `.env`, then start the server:
 ```
 
 The server is at <http://localhost:8000>, and its description is at `/docs` and `/openapi.json`. Without the master key in `.env`, no owner's data can be read, so keep a copy of it somewhere safe.
+
+**If a login answers with the code `old_data`,** that account's cases were saved by a build from before rule version 6. Verdict and figure names have changed since, so those cases can't be opened, and the server leaves the file alone. Register a new account, or delete the `var` folder if you don't need any of the data in it.
 
 ## Test it
 
@@ -85,25 +87,58 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 
 - **Debt** is added up from its parts and checked against the company's stated total, so a line for "borrowings" alone can't hide leases or bonds.
 - **Standard figures** that the researchers missed are filled in from the company's XBRL data at the SEC, each with its page and quote.
-- **One date for the balance sheet.** Figures from two dates are never mixed, and one stray figure can't change which year the accounts are for.
+- **One date for the balance sheet.** Figures from two dates are never mixed, and one stray figure can't change which year the accounts are for. A start-up's runway uses its newest cash, with the prepaid money and the burn of the same date.
 - **Covenants** count only while their loan is shown to be outstanding.
 - **Warning events** are read by a second model before they count. A risk factor or "in compliance" isn't an event.
-- **A percentage** is never saved as an amount, and an unfinished note is never saved as a fact.
+- **A percentage** is never saved as an amount, and an unfinished note is never saved as a fact. "Cost efficiency ratio (%) | 50.2" is 50.2%, not 5,020%.
+- **A tax charge** printed in brackets stays a charge. Read as a credit, it would add to the cash that repays a loan. A real tax credit isn't counted as cash either.
+- **Pre-tax profit** is net profit + tax where the reported line leaves out associates, as in A13.1.
+- **Hidden text** in web pages and filings is skipped, but a page that sets its text size line by line, such as HSBC's annual report, is read in full.
+- **A researcher that only reads** is told halfway to save what it has found. If a figure that the decision turns on is still missing after round 1, round 2 looks for it by name (`key_figures` in `settings.yaml`).
 - **A record with a different name**, such as a parent company, never replaces the company the user typed.
+
+## What rule version 6 changed
+
+| Fix | In the code |
+|---|---|
+| **63** Banks | K7 also reads the latest quarter. A loss there is a Warning, or High with a dividend cut of half or more. One-off gains are left out of K6 and K7, and the reported K6 is shown beside it |
+| **64** Rating reviews | A review for downgrade at BBB- or Baa3 is a High event. A rating agency's own page confirms its own action, and nothing else |
+| **65** L18 | Operating cash before interest. High only if both of the last two years are below zero |
+| **66** Loans repayable on demand | L1, L5, L17 and T3 use the agreed schedule. A second L17 shows what happens if the bank asks for everything, as a Low finding |
+| **67** Funds that never close | Not built, because funds aren't in version 1 |
+
+The technical specification changed too: the verdict names (`no_lend_for_now`, `no_lend`, `invest`, `dont_invest`…), `missing_information`, `company_type`, four borrower types, two more share questions (EQ-7 and EQ-8), a finding's `family`, and the figure names. The Decision agent can now lower a finding on L1, but never one on a failed core test.
+
+`tests/test_v6_rules.py` checks these rules against the real cases in the team's [test log](../test_log.md). The inputs for WellChange and Masonglory come from their SEC filings.
+
+**Proposals 68 to 77 aren't rules yet, so they aren't applied.** Two are prepared for:
+- **68, stress on a loss:** set `stress.losses_grow` to `true` in `settings.yaml`.
+- **69 and 72, changes to T3:** all of T3 is in `_check_cover` and the two short functions above it, in `app/rules/loans.py`.
+
+**Where our numbers differ from the test log,** with the same decision each time:
+- **L5 for WellChange** is 0.09x, not 0.20x. We count the lease payments due in 12 months, as A13.1 does for GDS.
+- **T3 for WellChange** is 8.9x, not 4.6x. It meets the refinancing exception, so A3.10 leaves out repayments to other lenders.
+- **T3 for Masonglory** is 0.84x on the log's figures. With its total equity added, it meets the strong borrower exception, and T3 becomes 19x. The finance reviewers may want to look at this one.
 
 ## Known limits
 
-- A live run takes about 10 to 16 minutes. Research differs a little each time, so the wording, the sources and some gaps differ too. The rules, levels and limits don't.
+- A live run takes about 10 to 20 minutes, and longer when several run at once. Research differs a little each time, so the wording, the sources and some gaps differ too. The rules, levels and limits don't.
 - The checker and the decision agent now use the same model, because two of the four specified models aren't available to this key.
 - L7, L12 and L14 often show "Not found" for GDS, because the figures weren't found or don't exist. They are never guessed.
-- Listed equity needs a share price and either target prices or enough history for the default DCF. Without them the result is "Hold" or worse.
+- **Banks:** an annual report often leaves out the bank's own capital requirement and its latest quarter, so K1's level, K6 and K7 can be "Not found". Upload the Pillar 3 report and the latest quarterly results, and set the cost of equity at intake. The report lists what is missing.
+- An SEC filing above 80 MB isn't read (`filing_mb`).
+- T3 doesn't yet leave out old debt that the new loan repays (A3.10, step 4), because nothing in the intake says how much that is. The result is too strict for a refinancing loan.
+- Listed equity needs a share price and either target prices or enough history for the default DCF. Without them the result is "Hold", marked as missing information, or "Sell".
 
 ## Choices made where the documents were open
 
-- **Critical questions** are counted by their number in A2.3, so COM-1 and LEN-7 are one question. COM-4 isn't critical for a start-up, because A2.3 doesn't list it.
-- **A missing core ratio** (L16 or L17 can't be calculated) gives "Need more information". A2.4 has no row for it, so this follows the rule in A2.6.
+- **Critical questions** are counted by their number in A2.3, so COM-1 and LEN-7 are one question. The technical specification marks COM-4 as critical for every goal, but it isn't for a start-up here, because A2.3 doesn't list it.
+- **A missing core ratio** (L16 or L17 can't be calculated) gives "No lend for now". A2.4 has no row for it, so this follows the rule in A2.6.
 - **Warnings in K4 and K8** count towards "three families", because the finance reference puts no asterisk on those columns.
 - **A missing cost of equity** uses the 8% floor as a labelled estimate, and the result can't be Buy.
 - **The verdict line, coverage table and source list** are written by code, so the writer can't change them.
 - **Figures in a sentence** are checked by code against the cited evidence before a model reads it.
-- **Not in version 1:** comparing runs (R13), custom templates (R15), Traditional Chinese reports, later goals and the round 3 proposals (#63 to #67).
+- **A loan in another currency** than the accounts is converted first, at the peg for HK and US dollars or at a closing rate from the documents. Without a rate, T3 is "not found".
+- **Other debt in T3** is repaid once. A repayment list by year is used as it is only if it adds up to all the debt. If not, T3 assumes at least this year's repayment every year until the debt is gone.
+- **L18 without interest paid:** if adding it back could turn the figure positive, L18 stays a Warning.
+- **Not in version 1:** comparing runs (R13), custom templates (R15), Traditional Chinese reports, later goals and proposals 68 to 77.

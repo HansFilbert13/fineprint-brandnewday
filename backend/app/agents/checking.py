@@ -14,7 +14,7 @@ from ..rules.figures import same_company
 from ..rules.verdict import applies
 from ..data.quotes import find_quote
 from ..schemas import Fact, Question
-from ..settings import config, event_rules
+from ..settings import checklist, config, event_rules, figure_names, figures_for
 from ..tools.records import describe_fact, evidence_status, page_sources, stored_rates
 from .common import as_json, case_facts, prompt
 from .models import ModelFailed, run_agent
@@ -136,6 +136,8 @@ def settle(ctx: "Context", differences: list[dict[str, Any]]) -> None:
         ctx.store.add_conflict(ctx.case_id, question_id=one.question_id, type="number", fact_ids=[one.id, two.id], harmless_causes_checked=compare([one], [two], stored_rates(ctx)).checks, state="open",
                                likely_explanation=f"Two stored passages give different figures for {one.item.replace('_', ' ')}. {difference['result']}. No stored passage explains it.",
                                settling_action=f"Ask the company to reconcile the two figures for {one.item.replace('_', ' ')}")
+    if ctx.round > 1:
+        ask_for_key_figures(ctx)
     gaps = {gap.question_id for gap in ctx.store.gaps(ctx.case_id)}
     for question in ctx.store.questions(ctx.case_id):
         may_verify, open_conflict, count = evidence_status(ctx, question.id)
@@ -154,11 +156,35 @@ def settle(ctx: "Context", differences: list[dict[str, Any]]) -> None:
             ctx.store.set_question_status(ctx.case_id, question.id, status, question.status_reason or "Set by code from the stored evidence")
 
 
+def ask_for_key_figures(ctx: "Context") -> None:
+    """A figure that the decision turns on and that a second look didn't find is something to ask the user for."""
+    kinds, known = figure_names(), {gap.item for gap in ctx.store.gaps(ctx.case_id)}
+    planned = {question.id for question in ctx.store.questions(ctx.case_id)}
+    for group in missing_key_figures(ctx):
+        home = next((rule["id"] for rule in checklist(ctx.case.goal) if rule["id"] in planned and set(group) & set(figures_for(rule, ctx.case.company_type))), None)
+        words = kinds[group[0]]["text"]
+        if home and words not in known:
+            ctx.store.add_gap(ctx.case_id, question_id=home, item=words, reason="not_found", tried=["All stored documents, searched twice"], request=f"Provide a document that shows this: {words[0].lower()}{words[1:]}"[:500])
+
+
 def worth_another_round(ctx: "Context") -> bool:
     """Search again only while rounds are left and something that decides the case is open."""
     if ctx.round >= config()["limits"]["research_rounds"] or ctx.out_of_time():
         return False
+    if ctx.round == 1 and missing_key_figures(ctx):
+        return True
     return any(question.critical and question.status not in ("verified", "single_source") for question in relevant_questions(ctx))
+
+
+def missing_key_figures(ctx: "Context") -> list[list[str]]:
+    """Groups of figures that the decision turns on, where nothing is saved (settings: key_figures).
+
+    A question can be answered and still lack one: a live run on a bank verified "can it repay?" without its bad loans or latest quarter.
+    """
+    case = ctx.case
+    groups = config()["key_figures"][case.goal].get(case.company_type, [])
+    saved = {fact.item for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and same_company(fact.company, case.company.legal_name)}
+    return [group for group in groups if not saved & set(group)]
 
 
 def relevant_questions(ctx: "Context") -> list[Question]:

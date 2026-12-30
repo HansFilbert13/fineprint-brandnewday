@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..agents.scope import in_scope
 from ..data.store import new_id, now
 from ..rules.verdict import label
-from ..schemas import BorrowerType, Case, Company, Goal, Intake, Question
+from ..schemas import BorrowerType, Case, Company, CompanyType, Goal, Intake, Question
 from ..settings import config
 from .deps import CurrentOwner
 from .errors import ApiError
@@ -23,6 +23,7 @@ class NewCase(BaseModel):
     company_name: str = Field(min_length=1, max_length=300)
     stock_code: str | None = Field(default=None, max_length=20)
     borrower_type: BorrowerType | None = None
+    company_type: CompanyType = "ordinary"
     as_of_date: date | None = None
     intake: Intake = Field(default_factory=Intake)
 
@@ -58,7 +59,7 @@ def create_case(body: NewCase, owner: CurrentOwner) -> CaseView:
         raise ApiError(422, "The cut-off date can't be in the future")
     listed = bool(body.stock_code)
     case = Case(id=new_id("case"), created_at=now(), goal=body.goal, borrower_type="large" if listed and body.goal == "lender" else body.borrower_type,
-                company=Company(legal_name=body.company_name.strip(), stock_code=body.stock_code), as_of_date=as_of, intake=body.intake)
+                company_type=body.company_type, company=Company(legal_name=body.company_name.strip(), stock_code=body.stock_code), as_of_date=as_of, intake=body.intake)
     return view(owner, owner.store.add_case(case))
 
 
@@ -80,6 +81,7 @@ class Plan(BaseModel):
     company: Company
     company_matches: list[Company]
     borrower_type: BorrowerType | None
+    company_type: CompanyType
     assumptions: list[str]
     questions: list[Question]
 
@@ -89,10 +91,11 @@ class PlanEdit(BaseModel):
     company: Company | None = None
     questions: list[Question] | None = None
     borrower_type: BorrowerType | None = None
+    company_type: CompanyType | None = None
 
 
 def _plan(owner: Any, case: Case) -> Plan:
-    return Plan(company=case.company, company_matches=case.company_matches, borrower_type=case.borrower_type, assumptions=case.assumptions, questions=owner.store.questions(case.id))
+    return Plan(company=case.company, company_matches=case.company_matches, borrower_type=case.borrower_type, company_type=case.company_type, assumptions=case.assumptions, questions=owner.store.questions(case.id))
 
 
 @router.get("/{case_id}/plan")
@@ -109,6 +112,8 @@ def edit_plan(case_id: str, body: PlanEdit, owner: CurrentOwner) -> Plan:
         case = owner.store.update_case(case_id, company=body.company.model_copy(update={"confirmed_by_user": True}))
     if body.borrower_type:
         case = owner.store.update_case(case_id, borrower_type="large" if case.company.stock_code else body.borrower_type)
+    if body.company_type:
+        case = owner.store.update_case(case_id, company_type=body.company_type)
     if body.questions is not None:
         if not body.questions:
             raise ApiError(422, "Keep at least one question")

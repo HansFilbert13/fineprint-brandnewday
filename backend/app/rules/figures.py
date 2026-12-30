@@ -85,6 +85,7 @@ class Figures:
     values: dict[str, Fig] = field(default_factory=dict)
     currency: str | None = None
     period_end: date | None = None
+    balance_date: date | None = None  # Later than period_end if the last 12 months end after the financial year
 
     @classmethod
     def of(cls, values: dict[str, str], scale: str = "one", label: str = "latest", **rest: object) -> "Figures":
@@ -115,7 +116,9 @@ class History:
     earlier: list[Figures] = field(default_factory=list)
     words: dict[str, tuple[str, str]] = field(default_factory=dict)  # item -> (text, fact ID)
     peers: dict[str, dict[str, Fig]] = field(default_factory=dict)
+    rates: dict[tuple[str, str], Fig] = field(default_factory=dict)  # (currency, average or closing) -> units of the accounts' currency
     covenants: dict[str, list[tuple[date | None, date | None, Fig]]] = field(default_factory=dict)  # item -> (applies from, loan ends, limit)
+    schedule: dict[int, Fig] = field(default_factory=dict)  # Principal due in year 2, 3… after the balance sheet date
     chosen: dict[tuple[str, str], str] = field(default_factory=dict)  # (item, period label) -> fact ID
     notes: list[str] = field(default_factory=list)
 
@@ -160,10 +163,10 @@ def _is_year(fact: Fact) -> bool:
 
 
 # When two facts tie on scope, tier and date, the more cautious one is used, so the result never depends on chance.
-_LARGER_IS_CAUTIOUS = {"interest_expense", "capitalised_interest", "short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "finance_leases_current", "finance_leases_noncurrent",
-                       "convertible_bonds_current", "convertible_bonds_noncurrent", "lease_liabilities", "lease_liabilities_current", "lease_liabilities_noncurrent", "total_liabilities", "current_liabilities", "principal_due_12m",
-                       "capital_spending", "cash_tax_paid", "income_tax_expense", "guarantees_to_outsiders", "loans_to_outsiders", "unhedged_foreign_debt", "floating_rate_debt", "one_off_gains", "largest_customer_revenue", "largest_customer_share",
-                       "perpetual_securities", "prior_ranking_debt", "dividends_and_distributions", "dividends_paid", "fixed_commitments", "monthly_net_burn", "one_off_event_revenue"}
+_LARGER_IS_CAUTIOUS = {"interest_expense", "interest_capitalised", "short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "finance_leases_current", "finance_leases_noncurrent",
+                       "convertible_bonds_current", "convertible_bonds_noncurrent", "lease_liabilities", "lease_liabilities_due_12m", "lease_liabilities_noncurrent", "total_liabilities", "current_liabilities", "principal_due_12m",
+                       "capital_spending", "cash_tax", "income_tax_expense", "guarantees_given", "loans_to_outside_parties", "unhedged_foreign_debt", "floating_rate_debt", "one_off_gains", "largest_customer_revenue", "largest_customer_share",
+                       "interest_received", "one_off_gains_after_tax", "latest_quarter_one_off_gains", "debt_repayable_on_demand", "uninsured_deposits", "perpetual_securities", "prior_ranking_debt", "dividends_and_distributions", "dividends_paid", "fixed_commitments", "monthly_net_burn", "one_off_revenue"}
 
 
 def _caution(fact: Fact) -> Decimal:
@@ -186,7 +189,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
     """Picks one fact for each figure and period: group scope first, then the best tier, then the newest source."""
     kinds = figure_names()
     preferred = frozenset(prefer)
-    request_items = {"new_loan_amount", "collateral_value", "pre_money_valuation", "new_investment", "option_pool_new"}
+    request_items = {"new_loan_amount", "new_loan_rate", "new_loan_years", "collateral_value", "pre_money_valuation", "new_investment", "option_pool_new"}
     history = History(Figures())
     usable: list[Fact] = []
     for fact in facts:
@@ -208,11 +211,13 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
         else:
             usable.append(fact)
     usable.sort(key=lambda fact: _rank(fact, sources, preferred))
+    yearly_debt = [fact for fact in usable if fact.item == "debt_due_by_year"]
+    usable = [fact for fact in usable if fact.item != "debt_due_by_year"]
 
     # The currency most of the accounts are in. Convenience translations into another currency are left out.
     counted = Counter(fact.currency for fact in usable if fact.currency and kinds[fact.item]["kind"] in ("flow", "balance"))
     currency = counted.most_common(1)[0][0] if counted else None
-    rates = _rates(usable, currency)
+    rates = history.rates = _rates(usable, currency)
 
     def choose(item: str, matches: list[Fact], label: str) -> Fig | None:
         same = [fact for fact in matches if fact.currency in (None, currency) or kinds[item]["kind"] not in ("flow", "balance")]
@@ -274,14 +279,19 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
             other = matches[0].period_end
             history.current.values[item] = found.noted(f"{item} is dated {other}") if other and start and kind in dated and other != start else found
     _last_twelve_months(history, usable, kinds, choose, start)
+    _debt_schedule(history, yearly_debt, currency, start)
+    _latest_quarter(history, usable, choose)
+    _runway_figures(history, usable, choose)
     return history
 
 
 # Facts about an offer, a loan or a line, not balance sheet lines. A later date is fine, and is noted.
-_ANY_DATE = {"undrawn_committed_lines", "undrawn_lines_unconfirmed", "funds_raised_after_year_end", "new_loan_amount", "collateral_value", "prior_ranking_debt", "pre_money_valuation", "new_investment", "fixed_commitments",
+_ANY_DATE = {"deposits", "uninsured_deposits", "undrawn_committed_lines", "undrawn_lines_unconfirmed", "funds_raised_after_year_end", "new_loan_amount", "collateral_value", "prior_ranking_debt", "pre_money_valuation", "new_investment", "fixed_commitments",
              "unrealised_bond_losses", "cash_balance", "client_money", "customer_prepayments"}
 # Dated in the year after the accounts, so they never say which year the accounts are for.
-_LOOKS_AHEAD = {"capital_spending_guidance", "principal_due_12m"}
+_LOOKS_AHEAD = {"capex_next_12m", "principal_due_12m"}
+# A bank's latest quarter, which is never part of a full year's figures.
+_QUARTER = {"latest_quarter_profit", "latest_quarter_one_off_gains"}
 
 
 def _year_ends(usable: list[Fact], kinds: dict) -> list[date]:
@@ -307,8 +317,8 @@ def _year_ends(usable: list[Fact], kinds: dict) -> list[date]:
 
 # These are defined over their own period, so a full year isn't needed.
 _ANY_LENGTH = {"monthly_net_burn", "net_burn_period", "new_recurring_revenue_period", "bank_receipts_6m", "bank_payments_6m", "bank_statement_tax_paid", "monthly_revenue_per_customer",
-               "sales_marketing_spend", "capital_spending_guidance", "dividends_and_distributions"}
-_CORE_FLOWS = ("revenue", "operating_profit", "depreciation_amortisation", "adjusted_ebitda", "interest_expense", "net_profit", "operating_cash_flow", "capital_spending", "income_tax_expense", "cash_tax_paid")
+               "sales_marketing_spend", "capex_next_12m", "dividends_and_distributions", *_QUARTER}
+_CORE_FLOWS = ("revenue", "operating_profit", "depreciation_amortisation", "adjusted_ebitda", "interest_expense", "net_profit", "operating_cash_flow", "capital_spending", "income_tax_expense", "cash_tax")
 
 
 def _last_twelve_months(history: History, usable: list[Fact], kinds: dict, choose, year_end: date | None) -> None:
@@ -335,12 +345,91 @@ def _last_twelve_months(history: History, usable: list[Fact], kinds: dict, choos
         updated[item] = history.current.values[item] + now_part - old_part
     if not needed:
         return
+    # The other flows follow where they can. One that can't keeps its full-year figure, and says so.
+    for item, held in list(history.current.values.items()):
+        if kinds[item]["kind"] != "flow" or item in updated or item in _ANY_LENGTH:
+            continue
+        new = [fact for fact in usable if fact.item == item and fact.period_end == end and fact.period_start and abs(fact.period_start - year_end) <= timedelta(days=3)]
+        old = [fact for fact in usable if fact.item == item and fact.period_start and fact.period_end and not _is_year(fact)
+               and 350 <= (end - fact.period_end).days <= 380 and abs((end - year_end) - (fact.period_end - fact.period_start)).days <= 4]
+        now_part, old_part = choose(item, new, "part-year") if new else None, choose(item, old, "part-year before") if old else None
+        updated[item] = held + now_part - old_part if now_part and old_part else held.noted(f"{item} is for the last full year, not the last 12 months")
     history.current.values.update(updated)
     history.current.label = f"last 12 months to {end}"
+    history.current.balance_date = end
     for item in {fact.item for fact in usable if kinds[fact.item]["kind"] in ("balance", "count")}:
         matches = [fact for fact in usable if fact.item == item and fact.period_end == end]
         if matches and (found := choose(item, matches, history.current.label)):
             history.current.values[item] = found
+
+
+def _debt_schedule(history: History, facts: list[Fact], currency: str | None, start: date | None) -> None:
+    """Principal due in each later year, for T3 (A3.10). Facts are ranked already, so the first one for a year wins."""
+    for fact in facts:
+        if start is None or fact.period_end is None or fact.period_end <= start or fact.currency not in (None, currency):
+            continue
+        year = -(-(fact.period_end - start).days // 366)  # 1 to 366 days after the balance sheet date is year 1
+        if year >= 2:
+            history.schedule.setdefault(year, Fig(fact_amount(fact), (fact.id,)))
+
+
+def _latest_quarter(history: History, usable: list[Fact], choose) -> None:
+    """A4.9: the change in a bank's deposits over its latest quarter, from two dated balances. Also keeps profit and gains on one quarter."""
+    values = history.current.values
+    ends = {fact.id: fact.period_end for fact in usable}
+    profit, gains = values.get("latest_quarter_profit"), values.get("latest_quarter_one_off_gains")
+    if profit and gains and ends.get(profit.facts[0]) != ends.get(gains.facts[0]):
+        del values["latest_quarter_one_off_gains"]
+    held = [fact for fact in usable if fact.item == "deposits" and fact.period_end]
+    if not held or "deposits_change_quarter" in values:
+        return
+    end = max(fact.period_end for fact in held)
+    latest = choose("deposits", [fact for fact in held if fact.period_end == end], "latest quarter")
+    before = [fact for fact in usable if fact.item in ("deposits", "deposits_prior_quarter") and fact.period_end]
+    for days, note in ((range(75, 107), None), (range(165, 200), "The change is over the latest half-year, because no quarterly figure was found")):
+        matches = [fact for fact in before if (end - fact.period_end).days in days]
+        if note is None and not matches:  # Named as the earlier quarter, but saved with the later quarter's date
+            matches = [fact for fact in before if fact.item == "deposits_prior_quarter" and fact.period_end == end]
+        old = choose("deposits_prior_quarter", matches, "one quarter earlier") if matches else None
+        if latest and old and old.value > 0:
+            change = (latest - old) / old
+            values["deposits_change_quarter"] = change.noted(note) if note else change
+            values["deposits"] = latest
+            return
+
+
+def _runway_figures(history: History, usable: list[Fact], choose) -> None:
+    """A start-up's newest cash, with what comes off it at the same date, and the cash burned in the period that ends then (A5.2).
+
+    A live run took off customers' prepaid money of June 2021 from the cash of December 2020, though the cash of June was stored too.
+    """
+    values = history.current.values
+    held = [fact for fact in usable if fact.item in ("cash_balance", "cash_unrestricted") and fact.period_end]
+    if not held or "cash_balance" not in {fact.item for fact in held}:
+        return
+    day = max(fact.period_end for fact in held)
+    label = f"at {day}"
+    cash = choose("cash_balance", sorted((fact for fact in held if fact.period_end == day), key=lambda fact: fact.item != "cash_balance"), label)
+    if cash is None:
+        return
+    values["cash_balance"] = cash.noted(f"Cash is dated {day}")
+    for item in ("cash_restricted", "client_money", "customer_prepayments"):
+        dated = [fact for fact in usable if fact.item == item and fact.period_end]
+        nearest = max((fact.period_end for fact in dated if fact.period_end <= day), default=None)
+        if nearest and (found := choose(item, [fact for fact in dated if fact.period_end == nearest], label)):
+            values[item] = found if nearest == day else found.noted(f"{item} is dated {nearest}")
+    if "monthly_net_burn" in values or day == (history.current.balance_date or history.current.period_end):
+        return
+    # The newest cash is later than the accounts, so the burn has to be too.
+    for flow in (fact for fact in usable if fact.item == "operating_cash_flow" and fact.period_end == day and fact.period_start):
+        months = round((day - flow.period_start).days / Decimal("30.4375"))
+        spent = [fact for fact in usable if fact.item == "capital_spending" and (fact.period_start, fact.period_end) == (flow.period_start, day)]
+        used, bought = choose("operating_cash_flow", [flow], label), choose("capital_spending", spent, label) if spent else None
+        if used and months:
+            burn = (bought - used if bought else (used * -1).noted("Capital spending not found, so not included")) / months
+            values["monthly_net_burn"] = burn.noted(f"Burn is for the {months} months to {day}")
+            return
+    values["cash_balance"] = values["cash_balance"].noted("The cash is newer than the burn, because no cash flow to that date was found")
 
 
 def _rates(facts: list[Fact], currency: str | None) -> dict[tuple[str, str], Fig]:

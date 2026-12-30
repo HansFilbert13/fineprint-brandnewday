@@ -1,7 +1,7 @@
 """Joins the calculators: facts in; ratios, findings, confidence and the best verdict allowed out. No AI, no database."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -11,13 +11,15 @@ from ..settings import config
 from .equity import Valuation, equity_ratios, value_shares
 from .figures import D, Fig, History, SourceInfo, build_history
 from .financials import bank_ratios, insurer_ratios
-from .findings import from_claims, from_conflicts, from_events, from_ratios, make_finding, trend_findings
-from .lender import breached_covenants, clean_base, lender_ratios, strain
+from .findings import from_claims, from_conflicts, from_events, from_ratios, make_finding, on_demand_risk, trend_findings
+from .lender import Base, breached_covenants, lender_ratios, strain
 from .levels import family_of
 from .loans import application_conditions, check_loan, classify
 from .startup import startup_ratios
 from .verdict import Allowed, VerdictInputs, best_verdict, confidence
 
+# A missed payment or a broken loan condition: loans that the bank can call back then count in full (A3.3).
+BROKEN_LOAN = {"A3.6-1", "A3.6-5", "13.19"}
 # An equity run on a normal company also reports these lender families (A2.2).
 EQUITY_LENDER_FAMILIES = {"interest_cover", "debt_load", "short_term_cash", "currency", "hidden_debt"}
 
@@ -73,6 +75,50 @@ def gather_history(evidence: Evidence, prefer: tuple[str, ...] = ()) -> History:
     return build_history(evidence.facts, sources, case.company.legal_name, allow_claims=case.goal == "startup", prefer=prefer)
 
 
+def fill_from_papers(case: Case, history: History) -> list[str]:
+    """Loan terms and size that the user left blank, taken from the stored loan application or accounts. Returns what was filled in."""
+    intake, get, filled = case.intake, history.current.get, []
+
+    def fill(name: str, value: object, words: str) -> None:
+        setattr(intake, name, value)
+        filled.append(f"{words} is taken from the stored documents, because it wasn't given")
+
+    if case.goal != "lender":
+        return filled
+    if intake.amount is None and (amount := get("new_loan_amount")):
+        fill("amount", format(amount.value, "f"), "The loan amount")
+    if intake.interest_rate is None and (rate := get("new_loan_rate")):
+        fill("interest_rate", format(rate.value, "f"), "The loan's interest rate")
+    if intake.tenor_months is None and (years := get("new_loan_years")) and 1 <= years.value * 12 <= 600:
+        fill("tenor_months", int(years.value * 12), "The loan period")
+    if intake.staff is None and (staff := get("staff_count")):
+        fill("staff", int(staff.value), "The number of staff")
+    to_hkd = {"HKD": Decimal(1), "USD": Decimal(config()["usd_hkd_peg"])}.get((history.current.currency or "").upper())
+    if intake.group_sales_hkd is None and (sales := get("group_yearly_sales")) and to_hkd:
+        fill("group_sales_hkd", format(sales.value * to_hkd, "f"), "The group's yearly sales")
+    return filled
+
+
+def loan_amount(case: Case, history: History, assumptions: list[str]) -> Fig | None:
+    """The loan requested, in the currency of the accounts. None if there is no amount, or no exchange rate for it."""
+    if case.intake.amount is None:
+        return None
+    amount, theirs, ours = Fig(D(case.intake.amount)), (case.intake.currency or "").upper(), (history.current.currency or "").upper()
+    if not theirs and ours:
+        assumptions.append(f"The loan's currency wasn't given, so {ours} is assumed, like the accounts")
+    if not theirs or not ours or theirs == ours:
+        return amount
+    peg = Decimal(config()["usd_hkd_peg"])
+    if {theirs, ours} == {"HKD", "USD"}:
+        assumptions.append(f"The loan is converted from {theirs} to {ours} at {peg.normalize():f}, which assumes that the peg holds")
+        return amount / peg if ours == "USD" else amount * peg
+    if rate := history.rates.get((theirs, "closing")):
+        assumptions.append(f"The loan is converted from {theirs} to {ours} at the closing rate of {rate.value.quantize(Decimal('0.0001')).normalize():f}")
+        return amount * rate
+    assumptions.append(f"The loan is in {theirs} and the accounts are in {ours}. No exchange rate was found, so the loan can't be tested against cash flow (T3)")
+    return None
+
+
 def run_rules(evidence: Evidence) -> Results:
     results = _calculate(evidence)
     severities = _conflict_severities(evidence, results)
@@ -107,14 +153,19 @@ def _conflict_severities(evidence: Evidence, results: Results) -> dict[str, tupl
 
 
 def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
-    case, intake = evidence.case, evidence.case.intake
     history = gather_history(evidence, prefer)
-    kind = intake.company_kind or "ordinary"
-    inputs = VerdictInputs(goal=case.goal, company_kind=kind)
+    # A copy, so the user's own answers are never overwritten.
+    evidence = replace(evidence, case=evidence.case.model_copy(deep=True))
+    case, intake = evidence.case, evidence.case.intake
+    filled = fill_from_papers(case, history)
+    kind = case.company_type
+    inputs = VerdictInputs(goal=case.goal, company_type=kind)
     stopped = any(fact.event_rule == "business_stopped" and evidence.documents.get(fact.page_id) and evidence.documents[fact.page_id].tier in ("A", "B") for fact in evidence.facts)
+    broken = history.said_yes("covenant_waiver") or any(fact.event_rule in BROKEN_LOAN and evidence.documents.get(fact.page_id) and evidence.documents[fact.page_id].tier in ("A", "B") for fact in evidence.facts)
     ratios: list[Ratio] = []
     yearly: list[list[Ratio]] = []
-    assumptions: list[str] = list(history.notes)
+    base: Base | None = None
+    assumptions: list[str] = [*history.notes, *filled]
     exception, valuation = None, None
     sector = sector_key(intake.sector)
     figures = history.current
@@ -127,15 +178,17 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
         if not lender:
             ratios += [ratio for ratio in equity_ratios(history, intake) if ratio.code in ("E4", "E6", "E8", "GROWTH")]
     elif case.goal in ("lender", "equity"):
-        def work_out(year: History) -> list[Ratio]:
-            loan = Fig(D(intake.amount)) if intake.amount and is_secured(case) else year.current.get("new_loan_amount")
-            found = lender_ratios(year, sector=sector, loan=loan, seasonal=bool(intake.seasonal_business), stopped=stopped)[0]
+        requested = loan_amount(case, history, assumptions)
+
+        def work_out(year: History) -> tuple[list[Ratio], Base]:
+            loan = requested if intake.amount and is_secured(case) else year.current.get("new_loan_amount")
+            found, base = lender_ratios(year, sector=sector, loan=loan, seasonal=bool(intake.seasonal_business), stopped=stopped, broken=broken)
             if case.goal == "equity":
                 found = [ratio for ratio in found if ratio.family in EQUITY_LENDER_FAMILIES and ratio.case_name == "base"]
                 found += equity_ratios(year, intake)
-            return found
-        ratios = work_out(history)
-        yearly = [ratios] + [work_out(History(earlier, history.earlier[index + 1:], history.words)) for index, earlier in enumerate(history.earlier)]
+            return found, base
+        ratios, base = work_out(history)
+        yearly = [ratios] + [work_out(History(earlier, history.earlier[index + 1:], history.words))[0] for index, earlier in enumerate(history.earlier)]
     if case.goal == "startup":
         ratios = startup_ratios(history, intake)
         _startup_tests(evidence, inputs, ratios)
@@ -145,7 +198,7 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
             ratios += valuation.ratios
 
     if case.goal == "lender" and kind == "ordinary":
-        exception = _lender_tests(evidence, inputs, history, ratios, assumptions, stopped)
+        exception = _lender_tests(evidence, inputs, history, ratios, assumptions, base, requested)
     if case.goal == "equity":
         valuation = value_shares(history, intake, financial=kind != "ordinary")
         ratios += valuation.ratios
@@ -153,7 +206,7 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
 
     events = from_events(evidence.facts, evidence.documents, case.goal, hidden_debt_high=any(ratio.code == "L15" and ratio.level == "high" for ratio in ratios))
     assumptions += [note for note in history.notes if note not in assumptions]
-    findings = from_ratios(ratios, l1_exception=exception) + trend_findings(yearly) + events + from_claims(evidence.claims)
+    findings = from_ratios(ratios, goal=case.goal, l1_exception=exception) + on_demand_risk(ratios) + trend_findings(yearly) + events + from_claims(evidence.claims)
     for ratio in ratios:
         if ratio.code == "K1" and ratio.value is not None and D(ratio.value) < config()["core_tests"]["bank_minimums"]["K1"]:
             findings.append(make_finding("ratio", ratio.id, "K1", "capital", "critical", f"CET1 ratio of {ratio.display} is below the 4.5% legal minimum", can_lower=False))
@@ -181,7 +234,7 @@ def _core(ratio: Ratio | None, limit: Decimal) -> str:
     return "pass" if D(ratio.value) >= limit else "fail"
 
 
-def _lender_tests(evidence: Evidence, inputs: VerdictInputs, history: History, ratios: list[Ratio], assumptions: list[str], stopped: bool) -> str | None:
+def _lender_tests(evidence: Evidence, inputs: VerdictInputs, history: History, ratios: list[Ratio], assumptions: list[str], base: Base, requested: Fig | None) -> str | None:
     """Fills the lender rows of A2.4, and returns the L1 exception that applies, if any."""
     case, intake, rules = evidence.case, evidence.case.intake, config()
     limits, aggregation = rules["core_tests"]["lender"], rules["aggregation"]
@@ -192,7 +245,6 @@ def _lender_tests(evidence: Evidence, inputs: VerdictInputs, history: History, r
     def at_least(ratio: Ratio | None, limit: Any) -> bool:
         return ratio is not None and (D(ratio.value) >= limit if ratio.value is not None else ratio.result == "not_meaningful" and debt_free)
 
-    base = clean_base(history.current, history, seasonal=bool(intake.seasonal_business), stopped=stopped)
     debt_free = base.interest is not None and base.interest.value == 0
     inputs.interest_cover = _core(find("L16"), limits["L16"])
     inputs.cash_cover = _core(find("L17"), limits["L17"])
@@ -220,10 +272,8 @@ def _lender_tests(evidence: Evidence, inputs: VerdictInputs, history: History, r
 
     # Borrower type, papers and the four loan checks (A3.10, A3.11).
     listed = is_listed(case)
-    borrower, assumed = classify(intake, listed=listed)
+    borrower, assumed = classify(intake, listed=listed, stated=case.borrower_type)
     assumptions += assumed
-    if case.borrower_type == "large" and borrower == "sme" and assumed:
-        borrower = "large"  # The user said so, and staff and sales are unknown
     types = {document.document_type for document in evidence.documents.values()}
     has_accounts = bool(types & {"audited_accounts", "annual_report", "prospectus"})
     has_statements = "bank_statements" in types
@@ -235,7 +285,7 @@ def _lender_tests(evidence: Evidence, inputs: VerdictInputs, history: History, r
     if borrower == "new_business":
         inputs.failed_core.append("The business has traded for less than 1 year, and no loan is offered (A3.10)")
     if has_loan_request(case) and borrower != "new_business":
-        checked = check_loan(intake, borrower, base, strain(base, "base"), excuse_repayments=exception is not None)
+        checked = check_loan(intake, borrower, base, strain(base, "base"), amount=requested, excuse_repayments=exception is not None, schedule=history.schedule)
         ratios += checked.ratios
         inputs.failed_core += checked.failed
         assumptions += checked.assumptions
@@ -281,11 +331,11 @@ def _startup_tests(evidence: Evidence, inputs: VerdictInputs, ratios: list[Ratio
 def _offer_limit(valuation: Valuation) -> str:
     """A5.4: the listed equity result limits the start-up result at a public offer."""
     if valuation.expected_return is None or valuation.required_return is None or valuation.required_is_estimate or len(valuation.methods) < 2:
-        return "progress_with_conditions"
+        return "invest_with_conditions"
     if valuation.expected_return < 0:
-        return "pass"
+        return "dont_invest"
     passes = valuation.expected_return >= valuation.required_return and valuation.agree and (valuation.bear_return is None or valuation.bear_return >= 0)
-    return "progress" if passes else "progress_with_conditions"
+    return "invest" if passes else "invest_with_conditions"
 
 
 def late_results(period_end: date, announced: date | None, *, interim: bool) -> bool | None:

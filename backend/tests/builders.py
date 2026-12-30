@@ -9,7 +9,7 @@ from app.schemas import Case, Document, Fact
 from app.settings import figure_names
 
 GDS_2025 = {
-    "short_term_debt": "3648.9", "long_term_debt": "42561.6", "cash_unrestricted": "14306.0", "lease_liabilities_current": "110.1", "lease_liabilities_noncurrent": "1203.5",
+    "short_term_debt": "3648.9", "long_term_debt": "42561.6", "cash_unrestricted": "14306.0", "lease_liabilities_due_12m": "110.1", "lease_liabilities_noncurrent": "1203.5",
     "adjusted_ebitda": "5403.5", "income_tax_expense": "469.7", "depreciation_amortisation": "3459.3", "interest_expense": "1634.9", "operating_profit": "-55.8",
     "impairment_losses": "1561.2", "capital_spending": "4610.6", "current_assets": "18547.5", "current_liabilities": "7128.4", "total_equity": "26680.4", "total_liabilities": "52261.4",
     "total_assets": "79998.5", "operating_cash_flow": "3365.3", "net_profit": "959.4", "one_off_gains": "2364.1", "revenue": "11432.3",

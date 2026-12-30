@@ -13,9 +13,9 @@ from .fakes import FakeEdgar, FakeGleif, GDS_CIK, GDS_GLEIF, gds_edgar
 ROWS = {
     "revenue": "11,432.3", "operating_profit": "(55.8)", "impairment_losses": "1,561.2", "depreciation_amortisation": "3,459.3", "adjusted_ebitda": "5,403.5", "interest_expense": "1,634.9", "income_tax_expense": "469.7",
     "net_profit": "959.4", "one_off_gains": "2,364.1", "operating_cash_flow": "3,365.3", "capital_spending": "4,610.6", "cash_unrestricted": "14,306.0", "short_term_debt": "3,648.9", "long_term_debt": "42,561.6",
-    "lease_liabilities_current": "110.1", "lease_liabilities_noncurrent": "1,203.5", "total_equity": "26,680.4", "total_assets": "79,998.5", "total_liabilities": "52,261.4", "current_assets": "18,547.5", "current_liabilities": "7,128.4",
+    "lease_liabilities_due_12m": "110.1", "lease_liabilities_noncurrent": "1,203.5", "total_equity": "26,680.4", "total_assets": "79,998.5", "total_liabilities": "52,261.4", "current_assets": "18,547.5", "current_liabilities": "7,128.4",
 }
-BALANCES = {"cash_unrestricted", "short_term_debt", "long_term_debt", "lease_liabilities_current", "lease_liabilities_noncurrent", "total_equity", "total_assets", "total_liabilities", "current_assets", "current_liabilities"}
+BALANCES = {"cash_unrestricted", "short_term_debt", "long_term_debt", "lease_liabilities_due_12m", "lease_liabilities_noncurrent", "total_equity", "total_assets", "total_liabilities", "current_assets", "current_liabilities"}
 
 
 def accounts_html(extra: str = "") -> bytes:
@@ -87,7 +87,7 @@ class ScriptedModels:
                  for item, value in ROWS.items()]
         saves.append(call("save_fact", question_id=mine[0], item="ebitda_adjustments_published", text_value="yes", page_id=page, quote="A full reconciliation of adjusted EBITDA is published"))
         if ctx.case.goal == "startup":
-            saves.append(call("save_fact", question_id=mine[0], item="monthly_net_burn", value="110.1", currency="RMB", scale="million", period_start="2025-01-01", period_end="2025-12-31", page_id=page, quote="lease_liabilities_current line | 110.1"))
+            saves.append(call("save_fact", question_id=mine[0], item="monthly_net_burn", value="110.1", currency="RMB", scale="million", period_start="2025-01-01", period_end="2025-12-31", page_id=page, quote="lease_liabilities_due_12m line | 110.1"))
         saves += [call("save_fact", question_id=question, item="cash_position", text_value="Cash", page_id=page, quote="cash_unrestricted line | 14,306.0") for question in mine[2:]]
         return Reply(calls=saves)
 

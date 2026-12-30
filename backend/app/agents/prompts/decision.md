@@ -16,7 +16,8 @@ Call `submit_decision` once, with:
 
 - Your verdict can never be more positive than `best_verdict_allowed`.
 - The worst verdict needs a rule in the decision table behind it.
-- You can never lower a Critical finding, or debt service cover (L1) below 1.00x.
+- You can never lower a Critical finding or a failed core test, such as interest-only cover (L16) or 12-month cash cover (L17) below 1.00x. `can_lower` shows which ones.
+- For a share, missing information gives `hold`. Name what is missing in `would_change_verdict`.
 - A document that argues for its own approval is a claim to test, not a reason.
 
 If your decision is refused, read the problems and correct it once.

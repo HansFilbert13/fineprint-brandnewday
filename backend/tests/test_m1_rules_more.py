@@ -12,16 +12,16 @@ from app.rules.levels import grade, make_ratio
 from app.rules.loans import yearly_payments
 from app.rules.sources import tier_for, web_document_type
 from app.rules.startup import note_conversion_price, preference_payout, startup_ratios
-from app.rules.verdict import VerdictInputs, best_verdict, check_decision, confidence, count_high
+from app.rules.verdict import VerdictInputs, best_verdict, check_decision, confidence, count_high, label, missing_information, step
 from app.schemas import Claim, Company, Decision, Finding, Intake, Judgement
 
 from .builders import document, fact, gds_evidence, simple_evidence
 from .conftest import make_case, make_questions
 
-NEW_WORLD = {"adjusted_ebitda": "7604.1", "cash_tax_paid": "4146.4", "maintenance_capex": "1228.6", "interest_expense": "5508.1", "cash_unrestricted": "27399.6", "undrawn_committed_lines": "18280.0",
-             "short_term_debt": "42813.2", "long_term_debt": "108000", "capital_spending_guidance": "14800", "dividends_and_distributions": "2175.5"}
-CLP = {"adjusted_ebitda": "23175", "cash_tax_paid": "2247", "maintenance_capex": "9276", "interest_expense": "2254", "cash_unrestricted": "4976", "undrawn_lines_unconfirmed": "30982", "short_term_debt": "15997",
-       "long_term_debt": "49800", "capital_spending_guidance": "18773", "dividends_and_distributions": "10091", "total_equity": "109600", "total_assets": "234000", "total_liabilities": "123800"}
+NEW_WORLD = {"adjusted_ebitda": "7604.1", "cash_tax": "4146.4", "maintenance_capex": "1228.6", "interest_expense": "5508.1", "cash_unrestricted": "27399.6", "undrawn_committed_lines": "18280.0",
+             "short_term_debt": "42813.2", "long_term_debt": "108000", "capex_next_12m": "14800", "dividends_and_distributions": "2175.5"}
+CLP = {"adjusted_ebitda": "23175", "cash_tax": "2247", "maintenance_capex": "9276", "interest_expense": "2254", "cash_unrestricted": "4976", "undrawn_lines_unconfirmed": "30982", "short_term_debt": "15997",
+       "long_term_debt": "49800", "capex_next_12m": "18773", "dividends_and_distributions": "10091", "total_equity": "109600", "total_assets": "234000", "total_liabilities": "123800"}
 
 
 # ------------------------------------------------------------------ A13.7
@@ -31,7 +31,7 @@ def test_new_world_fails_both_core_tests():
     # Uses include 2,175.5 of perpetual coupons and the 2,050.4 shortfall after interest.
     assert results.ratio("L17").display == "0.74x"
     assert results.ratio("L13").display == "1.38x" and results.ratio("L13").level == "high"
-    assert results.allowed.verdict == "dont_lend" and results.allowed.row == "Core test fails"
+    assert results.allowed.verdict == "no_lend" and results.allowed.row == "Core test fails"
 
 
 def test_clp_is_strong_but_must_prove_its_bank_lines():
@@ -67,7 +67,7 @@ MACHINE = dict(amount="5000000", currency="HKD", interest_rate="0.06", facility_
 def test_the_machine_loan_needs_a_longer_period_and_the_guarantee():
     case = sme_case(**MACHINE, tenor_months=60)
     # HK$1.0 million a year for debt, no spare cash, no other debt.
-    figures = {"adjusted_ebitda": "1200000", "cash_tax_paid": "100000", "maintenance_capex": "100000", "interest_expense": "0", "short_term_debt": "0", "long_term_debt": "0", "cash_unrestricted": "0",
+    figures = {"adjusted_ebitda": "1200000", "cash_tax": "100000", "maintenance_capex": "100000", "interest_expense": "0", "short_term_debt": "0", "long_term_debt": "0", "cash_unrestricted": "0",
                "capital_spending": "100000", "revenue": "60000000"}
     results = run_rules(simple_evidence(case, make_questions("lender"), figures, scale="one"))
     assert results.ratio("T3").display == "0.86x" and results.ratio("T3").level == "high"
@@ -76,9 +76,9 @@ def test_the_machine_loan_needs_a_longer_period_and_the_guarantee():
 
 
 def test_a_loan_that_no_schedule_can_cover_is_refused():
-    figures = {"adjusted_ebitda": "500000", "cash_tax_paid": "0", "maintenance_capex": "0", "interest_expense": "0", "short_term_debt": "0", "long_term_debt": "0", "cash_unrestricted": "0", "capital_spending": "1"}
+    figures = {"adjusted_ebitda": "500000", "cash_tax": "0", "maintenance_capex": "0", "interest_expense": "0", "short_term_debt": "0", "long_term_debt": "0", "cash_unrestricted": "0", "capital_spending": "1"}
     results = run_rules(simple_evidence(sme_case(**MACHINE, tenor_months=60), make_questions("lender"), figures, scale="one"))
-    assert results.allowed.verdict == "dont_lend" and any("T3" in reason for reason in results.allowed.reasons)
+    assert results.allowed.verdict == "no_lend" and any("T3" in reason for reason in results.allowed.reasons)
 
 
 STATEMENTS = {"bank_receipts_6m": "6000000", "bank_payments_6m": "5400000", "interest_expense": "300000", "principal_due_12m": "600000", "cash_unrestricted": "2000000"}
@@ -100,12 +100,12 @@ def test_sme_with_bank_statements_only_gets_conditions_at_best():
 def test_sme_without_accounts_or_statements_is_no_lend_for_now():
     case = sme_case()
     results = run_rules(Evidence(case, [], {"page_A": document("D", "loan_application")}, make_questions("lender")))
-    assert results.allowed.verdict == "need_more_information"
+    assert results.allowed.verdict == "no_lend_for_now"
 
 
 @pytest.mark.parametrize("missing, words", [({"owner_guarantee_signed": False}, "guarantee signed"), ({"credit_check_consent": False}, "credit agency check")])
 def test_sme_conditions(missing, words):
-    figures = {"adjusted_ebitda": "9000000", "cash_tax_paid": "100000", "maintenance_capex": "100000", "interest_expense": "300000", "short_term_debt": "500000", "long_term_debt": "1000000", "cash_unrestricted": "5000000",
+    figures = {"adjusted_ebitda": "9000000", "cash_tax": "100000", "maintenance_capex": "100000", "interest_expense": "300000", "short_term_debt": "500000", "long_term_debt": "1000000", "cash_unrestricted": "5000000",
                "capital_spending": "100000", "total_equity": "20000000", "total_assets": "30000000", "total_liabilities": "10000000"}
     clean = run_rules(simple_evidence(sme_case(), make_questions("lender"), figures, scale="one"))
     assert clean.allowed.verdict == "lend"
@@ -115,14 +115,16 @@ def test_sme_conditions(missing, words):
 
 def test_a_business_under_one_year_old_gets_no_loan():
     results = run_rules(simple_evidence(sme_case(years_trading="0.5"), make_questions("lender"), {"revenue": "100"}))
-    assert results.allowed.verdict == "dont_lend"
+    assert results.allowed.verdict == "no_lend"
 
 
 # ------------------------------------------------------------------ A13.8 investing side
-def share_case(price, revenue, before, cash_years, net_cash, minority, shares, fx):
+def share_case(price, revenue, before, cash_years, net_cash, minority, shares, fx, working_capital=("0", "0", "0")):
     def year(cash, sales):
         return Figures("y", {"operating_cash_flow": Fig(D(cash)), "capital_spending": Fig(D(0)), "revenue": Fig(D(sales))}, "RMB")
     years = [year(cash_years[0], revenue), year(cash_years[1], before), year(cash_years[2], before)]
+    for figures, change in zip(years, working_capital):
+        figures.values["working_capital_change"] = Fig(D(change))
     years[0].values |= {"cash_unrestricted": Fig(D(net_cash)), "short_term_debt": Fig(D(0)), "long_term_debt": Fig(D(0)), "minority_interests": Fig(D(minority)), "shares_diluted": Fig(D(shares))}
     return value_shares(History(years[0], years[1:]), Intake(share_price=price, share_price_currency="HKD", cost_of_equity="0.10", fx_to_reporting_currency=fx))
 
@@ -134,11 +136,15 @@ def test_li_ning_is_a_sell():
     assert (value.expected_return * 100).quantize(Decimal(1)) == -11
 
 
-def test_tencent_uses_the_three_year_average_and_is_a_hold():
-    value = share_case("288.9", "609.0", "554.6", ["167.0", "88.4", "108.1"], "54.74", "65.09", "9.610", "0.922")
-    assert abs(value.methods[0].value - Decimal(266)) < 3
-    assert (value.expected_return * 100).quantize(Decimal(1)) == 7
-    assert value.required_return == Decimal("0.10")
+def test_tencent_uses_the_latest_year_and_is_still_a_hold():
+    """A13.8 under version 6. Without working capital, cash flow rose 38% (106.9 to 147.8), not 89%, so the latest year is used."""
+    value = share_case("288.9", "609.0", "554.6", ["167.0", "88.4", "108.1"], "54.74", "65.09", "9.610", "0.922", ("19.2", "-18.5", "0"))
+    assert abs(value.methods[0].value - Decimal(326)) < 3
+    assert (value.expected_return * 100).quantize(Decimal(1)) == 14 and value.required_return == Decimal("0.10")
+    needed = next(ratio for ratio in value.ratios if ratio.code == "REVERSE_DCF")
+    assert (D(needed.value) * 100).quantize(Decimal(1)) == 7
+    allowed = best_verdict(equity_inputs(expected_return=str(value.expected_return), required_return="0.10", valuation_methods=len(value.methods), methods_agree=value.agree), [])
+    assert allowed.verdict == "hold" and "Fewer than two valuation methods" in allowed.row
 
 
 def test_return_formula_and_the_floor():
@@ -158,9 +164,17 @@ def equity_inputs(**changes):
 
 @pytest.mark.parametrize("changes, verdict", [
     ({}, "buy"), ({"expected_return": "-0.01"}, "sell"), ({"expected_return": "0.05"}, "hold"), ({"expected_return": "0.1"}, "buy"), ({"valuation_methods": 1}, "hold"), ({"methods_agree": False}, "hold"),
-    ({"confidence": "low"}, "need_more_information"), ({"downside_failures": ["bear"]}, "hold"), ({"expected_return": None, "too_little": ["price"]}, "need_more_information")])
+    ({"downside_failures": ["bear"]}, "hold")])
 def test_equity_rows(changes, verdict):
-    assert best_verdict(equity_inputs(**changes), []).verdict == verdict
+    allowed = best_verdict(equity_inputs(**changes), [])
+    assert allowed.verdict == verdict and allowed.missing_information is False
+
+
+@pytest.mark.parametrize("changes", [{"confidence": "low"}, {"expected_return": None, "too_little": ["price"]}, {"required_is_estimate": True}])
+def test_a_share_with_missing_information_is_a_hold_that_says_so(changes):
+    allowed = best_verdict(equity_inputs(**changes), [])
+    assert allowed.verdict == "hold" and allowed.missing_information
+    assert (label("equity", "hold"), step("equity", "hold", True), step("equity", "hold")) == ("Hold", "Hold for information", "Watch")
 
 
 def test_user_target_prices_set_the_return_after_costs():
@@ -181,11 +195,11 @@ def test_probabilities_must_add_up():
 
 # ------------------------------------------------------------------ banks and insurers (A13.5, A13.8)
 def bank_case(goal="lender", kind="bank", **intake):
-    return make_case(goal, name="Example Bank", company=Company(legal_name="Example Bank", stock_code="2388.HK", listed_on_hkex=True, hong_kong_incorporated=True, confirmed_by_user=True), intake=Intake(company_kind=kind, **intake))
+    return make_case(goal, name="Example Bank", company=Company(legal_name="Example Bank", stock_code="2388.HK", listed_on_hkex=True, hong_kong_incorporated=True, confirmed_by_user=True), company_type=kind, intake=Intake(**intake))
 
 
 def test_boc_hong_kong_levels():
-    figures = {"cet1_ratio": "0.2401", "cet1_requirement": "0.11", "bad_loan_ratio": "0.0114", "cost_to_income_ratio": "0.2362", "net_profit": "1"}
+    figures = {"cet1_ratio": "0.2401", "cet1_requirement": "0.11", "bad_loan_ratio": "0.0114", "cost_to_income": "0.2362", "net_profit": "1"}
     results = run_rules(simple_evidence(bank_case(), make_questions("lender"), figures, adjusted=False))
     assert [results.ratio(code).level for code in ("K1", "K4", "K5")] == ["healthy"] * 3
     assert results.ratio("L3") is None
@@ -198,14 +212,14 @@ def test_aia_solvency():
 
 
 def test_credit_suisse_is_no_lend():
-    figures = {"cet1_ratio": "0.141", "cet1_requirement": "0.10", "liquidity_coverage_ratio": "1.44", "cost_to_income_ratio": "1.217", "return_on_equity": "-0.161", "net_profit": "-7000"}
+    figures = {"cet1_ratio": "0.141", "cet1_requirement": "0.10", "lcr": "1.44", "cost_to_income": "1.217", "return_on_equity": "-0.161", "net_profit": "-7000"}
     results = run_rules(simple_evidence(bank_case(cost_of_equity="0.10"), make_questions("lender"), figures, adjusted=False))
     assert (results.ratio("K5").level, results.ratio("K6").level, results.ratio("K7").level) == ("warning", "high", "high")
-    assert results.allowed.verdict == "dont_lend" and results.allowed.row == "High findings in two or more families"
+    assert results.allowed.verdict == "no_lend" and results.allowed.row == "High findings in two or more families"
 
 
 def test_hsbc_is_lend():
-    figures = {"cet1_ratio": "0.149", "cet1_requirement": "0.11", "bad_loan_ratio": "0.024", "cost_to_income_ratio": "0.502", "return_on_equity": "0.136", "net_profit": "24000", "deposits_change_quarter": "0.01"}
+    figures = {"cet1_ratio": "0.149", "cet1_requirement": "0.11", "bad_loan_ratio": "0.024", "cost_to_income": "0.502", "return_on_equity": "0.136", "net_profit": "24000", "deposits_change_quarter": "0.01"}
     assert run_rules(simple_evidence(bank_case(cost_of_equity="0.10"), make_questions("lender"), figures, adjusted=False)).allowed.verdict == "lend"
 
 
@@ -219,8 +233,8 @@ def test_zhongan_improving_combined_ratio_is_a_warning():
 
 
 def test_bank_below_a_legal_minimum_fails():
-    figures = {"cet1_ratio": "0.09", "cet1_requirement": "0.075", "liquidity_coverage_ratio": "0.98"}
-    assert run_rules(simple_evidence(bank_case(), make_questions("lender"), figures, adjusted=False)).allowed.verdict == "dont_lend"
+    figures = {"cet1_ratio": "0.09", "cet1_requirement": "0.075", "lcr": "0.98"}
+    assert run_rules(simple_evidence(bank_case(), make_questions("lender"), figures, adjusted=False)).allowed.verdict == "no_lend"
 
 
 # ------------------------------------------------------------------ start-ups
@@ -229,7 +243,7 @@ def startup(values, before=None, **intake):
 
 
 def test_startup_ratios():
-    found = startup({"cash_balance": "1200", "client_money": "200", "customer_prepayments": "100", "monthly_net_burn": "100", "fixed_commitments": "21600", "revenue": "1000", "one_off_event_revenue": "940"})
+    found = startup({"cash_balance": "1200", "client_money": "200", "customer_prepayments": "100", "monthly_net_burn": "100", "fixed_commitments": "21600", "revenue": "1000", "one_off_revenue": "940"})
     assert (found["S1"].display, found["S1"].level) == ("9.0 months", "warning")
     assert (found["S6"].display, found["S6"].level, found["S6"].capped) == ("24.00x", "warning", True)
     assert (found["S7"].display, found["S7"].level) == ("94.0%", "high")  # Prenetics 2021, High by exception
@@ -256,21 +270,21 @@ def test_round_terms():
 def test_startup_core_tests():
     case = make_case("startup", name="Example Labs", company=Company(legal_name="Example Labs", hong_kong_incorporated=True))
     claim = Claim(id="c1", question_id="STA-2", text="Revenue is signed", page_id="page_A", quote="signed revenue", label="contradicted", key=True)
-    assert run_rules(Evidence(case, [], {}, make_questions("startup"), claims=[claim])).allowed.verdict == "pass"
+    assert run_rules(Evidence(case, [], {}, make_questions("startup"), claims=[claim])).allowed.verdict == "dont_invest"
     losing = simple_evidence(case, make_questions("startup"), {"margin_per_transaction": "-2", "revenue": "100"}, adjusted=False)
-    assert run_rules(losing).allowed.verdict == "pass"
+    assert run_rules(losing).allowed.verdict == "dont_invest"
     regulator = Evidence(case, [fact("regulator_action", None, case=case, text_value="Banned", event_rule="regulator_action_main_business")], {"page_A": document("A", "regulator_record")}, make_questions("startup"))
-    assert run_rules(regulator).allowed.verdict == "hold"
+    assert run_rules(regulator).allowed.verdict == "dont_invest_for_now"
 
 
 def test_public_offer_uses_the_more_cautious_result():
     case = make_case("startup", name="Example Labs", company=Company(legal_name="Example Labs", hong_kong_incorporated=True), intake=Intake(public_offer=True))
-    assert run_rules(Evidence(case, [], {}, make_questions("startup"))).allowed.verdict == "progress_with_conditions"
+    assert run_rules(Evidence(case, [], {}, make_questions("startup"))).allowed.verdict == "invest_with_conditions"
 
 
 # ------------------------------------------------------------------ severity, families, confidence
-def finding(code, area, severity, **rest):
-    return Finding(id=f"find_{code}", source_type="ratio", source_id="r", code=code, area=area, severity=severity, severity_after=severity, summary=code, **rest)
+def finding(code, family, severity, **rest):
+    return Finding(id=f"find_{code}", source_type="ratio", source_id="r", code=code, family=family, severity=severity, severity_after=severity, summary=code, **rest)
 
 
 def lender_inputs(**changes):
@@ -289,16 +303,16 @@ def test_warnings_in_three_families_count_as_one_high():
 def test_two_high_families_stop_everyone_except_ordinary_borrowers():
     high = [finding("a", "debt_load", "high"), finding("b", "interest_cover", "high")]
     assert best_verdict(lender_inputs(), high).verdict == "lend_with_conditions"
-    assert best_verdict(lender_inputs(company_kind="bank"), high).verdict == "dont_lend"
+    assert best_verdict(lender_inputs(company_type="bank"), high).verdict == "no_lend"
     assert best_verdict(equity_inputs(), high).verdict == "sell"
-    assert best_verdict(VerdictInputs(goal="startup", confidence="high"), high).verdict == "pass"
+    assert best_verdict(VerdictInputs(goal="startup", confidence="high"), high).verdict == "dont_invest"
 
 
 def test_table_order_a_failed_core_test_comes_before_open_questions():
     both = lender_inputs(interest_cover="fail", cash_cover="fail", confidence="low")
-    assert best_verdict(both, []).verdict == "dont_lend"
-    assert best_verdict(lender_inputs(confidence="low"), []).verdict == "need_more_information"
-    assert best_verdict(lender_inputs(cash_cover="unknown"), []).verdict == "need_more_information"
+    assert best_verdict(both, []).verdict == "no_lend"
+    assert best_verdict(lender_inputs(confidence="low"), []).verdict == "no_lend_for_now"
+    assert best_verdict(lender_inputs(cash_cover="unknown"), []).verdict == "no_lend_for_now"
     assert best_verdict(lender_inputs(interest_cover="fail"), []).verdict == "lend_with_conditions"
 
 
@@ -333,10 +347,10 @@ def event_run(rule, tier, kind, **rest):
 
 
 def test_news_rules():
-    assert event_run("A3.6-1", "A", "regulator_record").allowed.verdict == "dont_lend"
+    assert event_run("A3.6-1", "A", "regulator_record").allowed.verdict == "no_lend"
     possible = event_run("13.25", "C", "news")
-    assert possible.allowed.verdict == "need_more_information" and "not confirmed" in possible.allowed.row
-    assert event_run("investigation", "C", "news").allowed.verdict == "need_more_information"
+    assert possible.allowed.verdict == "no_lend_for_now" and "not confirmed" in possible.allowed.row
+    assert event_run("investigation", "C", "news").allowed.verdict == "no_lend_for_now"
     assert event_run("investigation", "B", "company_announcement").allowed.verdict == "lend_with_conditions"
     claim = next(finding for finding in event_run("fraud_claim", "D", "short_seller_report").findings if finding.code == "fraud_claim")
     assert claim.severity == "medium"
@@ -369,14 +383,14 @@ def test_agent_limits():
     assert not problems and after[0].severity_after == "medium" and allowed.verdict == "lend"
     assert any("without a cited source" in problem for problem in check_decision(decision("lend_with_conditions", judge("L3", "lower")), findings, inputs, {"f1"})[0])
     assert any("unknown facts" in problem for problem in check_decision(decision("lend_with_conditions", judge("L3", "lower", "nope")), findings, inputs, {"f1"})[0])
-    assert any("needs a rule" in problem for problem in check_decision(decision("dont_lend", judge("L3", "keep")), findings, inputs, set())[0])
+    assert any("needs a rule" in problem for problem in check_decision(decision("no_lend", judge("L3", "keep")), findings, inputs, set())[0])
     assert any("No judgement" in problem for problem in check_decision(decision("lend_with_conditions"), findings, inputs, set())[0])
 
 
-def test_critical_and_low_l1_never_move():
-    fixed = [finding("X", "recent_events", "critical"), finding("L1", "repayment", "high", can_lower=False)]
-    problems, allowed, after = check_decision(decision("lend", judge("X", "lower", "f"), judge("L1", "lower", "f")), fixed, lender_inputs(), {"f"})
-    assert [item.severity_after for item in after] == ["critical", "high"] and allowed.verdict == "dont_lend" and len(problems) >= 3
+def test_critical_findings_and_failed_core_tests_never_move():
+    fixed = [finding("X", "recent_events", "critical"), finding("L16", "interest_cover", "high", can_lower=False)]
+    problems, allowed, after = check_decision(decision("lend", judge("X", "lower", "f"), judge("L16", "lower", "f")), fixed, lender_inputs(), {"f"})
+    assert [item.severity_after for item in after] == ["critical", "high"] and allowed.verdict == "no_lend" and len(problems) >= 3
 
 
 # ------------------------------------------------------------------ comparing and source tiers

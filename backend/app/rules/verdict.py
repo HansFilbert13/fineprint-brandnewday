@@ -11,13 +11,14 @@ from ..schemas import DecimalText, Decision, Finding, Judgement, Question
 from ..settings import checklist, config
 
 RANKED: dict[str, list[str]] = {
-    "lender": ["lend", "lend_with_conditions", "need_more_information", "dont_lend"],
-    "equity": ["buy", "hold", "need_more_information", "sell"],
-    "startup": ["progress", "progress_with_conditions", "hold", "pass"],
+    "lender": ["lend", "lend_with_conditions", "no_lend_for_now", "no_lend"],
+    "equity": ["buy", "hold", "sell"],
+    "startup": ["invest", "invest_with_conditions", "dont_invest_for_now", "dont_invest"],
 }
 _GOOD = {goal: words[0] for goal, words in RANKED.items()}
-_MIDDLE = {"lender": "lend_with_conditions", "equity": "hold", "startup": "progress_with_conditions"}
-_WAIT = {"lender": "need_more_information", "equity": "need_more_information", "startup": "hold"}
+_MIDDLE = {"lender": "lend_with_conditions", "equity": "hold", "startup": "invest_with_conditions"}
+# Information is missing. A share has no word of its own for this: it is a Hold with missing_information set (TECH_SPEC 2).
+_WAIT = {"lender": "no_lend_for_now", "equity": "hold", "startup": "dont_invest_for_now"}
 _BAD = {goal: words[-1] for goal, words in RANKED.items()}
 SEVERITIES = ["low", "medium", "high", "critical"]
 Core = Literal["pass", "fail", "unknown", "n/a"]
@@ -28,7 +29,7 @@ class VerdictInputs(BaseModel):
     model_config = ConfigDict(validate_assignment=True)
 
     goal: Literal["lender", "equity", "startup"]
-    company_kind: Literal["ordinary", "bank", "insurer"] = "ordinary"
+    company_type: Literal["ordinary", "bank", "insurer"] = "ordinary"
     interest_cover: Core = "n/a"  # L16 against 1.00x
     cash_cover: Core = "n/a"  # L17 against 1.00x
     cash_cover_without_lines: Core = "n/a"
@@ -55,6 +56,12 @@ class Allowed(BaseModel):
     row: str
     reasons: list[str] = Field(default_factory=list)
     conditions: list[str] = Field(default_factory=list)
+    missing_information: bool = False
+
+
+def missing_information(goal: str, verdict: str, allowed: Allowed) -> bool:
+    """True if a decision rests on missing information: "for now", or a Hold that the table gives for that reason."""
+    return verdict == _WAIT[goal] and (goal != "equity" or (allowed.verdict == verdict and allowed.missing_information))
 
 
 def rank(goal: str, verdict: str) -> int:
@@ -74,8 +81,8 @@ def family_levels(findings: list[Finding], *, after: bool = True) -> dict[str, s
         severity = finding.severity_after if after else finding.severity
         if not finding.confirmed or severity in ("low", "critical") or (severity == "medium" and not finding.counts):
             continue
-        if worst.get(finding.area) != "high":
-            worst[finding.area] = "high" if severity == "high" else "warning"
+        if worst.get(finding.family) != "high":
+            worst[finding.family] = "high" if severity == "high" else "warning"
     return worst
 
 
@@ -144,7 +151,7 @@ def best_verdict(inputs: VerdictInputs, findings: list[Finding]) -> Allowed:
 def _first_row(inputs: VerdictInputs, findings: list[Finding]) -> Allowed:
     goal = inputs.goal
     good, middle, wait, bad = _GOOD[goal], _MIDDLE[goal], _WAIT[goal], _BAD[goal]
-    ordinary_loan = goal == "lender" and inputs.company_kind == "ordinary"
+    ordinary_loan = goal == "lender" and inputs.company_type == "ordinary"
 
     critical = [finding for finding in findings if finding.severity_after == "critical"]
     if confirmed := [finding.summary for finding in critical if finding.confirmed]:
@@ -168,17 +175,17 @@ def _first_row(inputs: VerdictInputs, findings: list[Finding]) -> Allowed:
 
     unconfirmed = [finding.summary for finding in findings if not finding.confirmed and finding.severity_after in ("critical", "high")]
     if unconfirmed:
-        return Allowed(verdict=wait, row="Critical or High event possible but not confirmed", reasons=unconfirmed, conditions=["Ask the company about each event, and find an official source"])
+        return Allowed(verdict=wait, missing_information=True, row="Critical or High event possible but not confirmed", reasons=unconfirmed, conditions=["Ask the company about each event, and find an official source"])
     if goal == "startup" and inputs.regulator_action:
-        return Allowed(verdict=wait, row="Regulator action against the main business", reasons=["A regulator has confirmed action against the main business"])
+        return Allowed(verdict=wait, missing_information=True, row="Regulator action against the main business", reasons=["A regulator has confirmed action against the main business"])
     unknown = list(inputs.too_little)
     if ordinary_loan:
         unknown += [f"{name} can't be calculated" for name, state in (("L16", inputs.interest_cover), ("L17", inputs.cash_cover)) if state == "unknown"]
     if unknown:
-        return Allowed(verdict=wait, row="Too little information for the core test", reasons=unknown)
+        return Allowed(verdict=wait, missing_information=True, row="Too little information for the core test", reasons=unknown)
 
     if inputs.confidence == "low":
-        return Allowed(verdict=wait, row="Confidence is Low", reasons=[inputs.confidence_reason])
+        return Allowed(verdict=wait, missing_information=True, row="Confidence is Low", reasons=[inputs.confidence_reason])
 
     if ordinary_loan:
         border = []
@@ -193,7 +200,7 @@ def _first_row(inputs: VerdictInputs, findings: list[Finding]) -> Allowed:
         if expected is not None and required is not None and expected < required:
             return Allowed(verdict=middle, row="Core test is borderline", reasons=[f"The expected yearly return is {(expected * 100).quantize(Decimal('0.1'))}%, below the required {(required * 100).quantize(Decimal('0.1'))}%"])
         if inputs.required_is_estimate:
-            return Allowed(verdict=wait, row="Too little information for the core test", reasons=["The cost of equity wasn't found, so the return can't be shown to be high enough"])
+            return Allowed(verdict=wait, missing_information=True, row="Too little information for the core test", reasons=["The cost of equity wasn't found, so the return can't be shown to be high enough"])
         if inputs.valuation_methods < config()["equity"]["minimum_methods"] or not inputs.methods_agree:
             why = "Fewer than two valuation methods could be used" if inputs.valuation_methods < config()["equity"]["minimum_methods"] else "The valuation methods disagree"
             return Allowed(verdict=middle, row="Fewer than two valuation methods, or the methods disagree", reasons=[why])
@@ -249,7 +256,7 @@ def check_decision(decision: Decision, findings: list[Finding], inputs: VerdictI
         if finding.severity == "critical":
             problems.append(f"{finding.id} is Critical and can never be lowered")
         elif not finding.can_lower:
-            problems.append(f"{finding.id} can never be lowered, because debt service cover (L1) is below 1.00x")
+            problems.append(f"{finding.id} can never be lowered, because it is a failed core test")
         elif not judgement.source_fact_ids:
             problems.append(f"{finding.id} was lowered without a cited source")
     after = apply_judgements(findings, decision.judgements)
@@ -279,5 +286,6 @@ def label(goal: str, verdict: str) -> str:
     return config()["decision_labels"][goal][verdict]
 
 
-def step(goal: str, verdict: str) -> str:
-    return config()["steps"][goal][verdict]
+def step(goal: str, verdict: str, missing: bool = False) -> str:
+    """The step of A2.4 behind a decision. A Hold for missing information isn't the same step as "Watch"."""
+    return config()["step_if_information_is_missing"][goal] if missing else config()["steps"][goal][verdict]

@@ -242,17 +242,38 @@ def html_blocks(content: bytes | str) -> list[str]:
         if text:
             blocks.append(text)
 
-    def walk(tag: Tag) -> None:
+    def look(child: Tag, tiny: bool) -> tuple[bool, bool]:
+        """Whether a tag is hidden, and whether its own words have no size. A size of 0 is inherited until a tag inside sets another:
+        HSBC's annual report has 0 on every page and a real size on every line."""
+        style = str(child.get("style") or "")
+        if child.has_attr("hidden") or re.search(r"display\s*:\s*none|(?<!-)visibility\s*:\s*hidden", style, re.I):
+            return True, tiny
+        size = re.search(r"(?<![-\w])font-size\s*:\s*([\d.]+)", style, re.I)
+        return False, not size.group(1).strip("0.") if size else tiny
+
+    def words(tag: Tag, tiny: bool) -> str:
+        parts = []
+        for child in tag.children:
+            if isinstance(child, Tag):
+                hidden, small = look(child, tiny)
+                parts.append(" " if hidden else words(child, small))
+            elif isinstance(child, NavigableString) and not isinstance(child, Comment) and not tiny:
+                parts.append(str(child))
+        return " ".join(parts)
+
+    def walk(tag: Tag, tiny: bool = False) -> None:
         for child in tag.children:
             if isinstance(child, Comment):
                 continue
             if isinstance(child, NavigableString):
-                line.append(str(child))
+                if not tiny:
+                    line.append(str(child))
                 continue
             if not isinstance(child, Tag):
                 continue
             style = str(child.get("style") or "")
-            if re.search(r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(px|pt|em)?\s*(;|$)", style, re.I) or child.has_attr("hidden"):
+            hidden, small = look(child, tiny)
+            if hidden:
                 continue  # Hidden words are never evidence
             broken = _BREAK.search(style)
             if broken and "before" in broken.group(0).lower():
@@ -260,7 +281,7 @@ def html_blocks(content: bytes | str) -> list[str]:
                 blocks.append("\f")
             if child.name == "table" and not child.find("table"):
                 finish()
-                rows = [[re.sub(r"\s+", " ", cell.get_text(" ")).strip() for cell in row.find_all(["td", "th"])] for row in child.find_all("tr")]
+                rows = [[re.sub(r"\s+", " ", words(cell, look(cell, small)[1])).strip() for cell in row.find_all(["td", "th"]) if not look(cell, small)[0]] for row in child.find_all("tr")]
                 if text := table_text(rows):
                     blocks.append(text)
             elif child.name == "br":
@@ -268,7 +289,7 @@ def html_blocks(content: bytes | str) -> list[str]:
             else:
                 if child.name in _BLOCKS:
                     finish()
-                walk(child)
+                walk(child, small)
                 if child.name in _BLOCKS:
                     finish()
             if broken and "after" in broken.group(0).lower():

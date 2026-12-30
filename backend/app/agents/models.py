@@ -182,18 +182,23 @@ def _drop_newest_results(messages: list[dict[str, Any]]) -> bool:
     return dropped
 
 
-def run_agent(ctx: "Context", agent: str, role: str, system: str, user: str, *, steps: int, finished: Callable[[], bool], unfinished: Callable[[], str | None], name: str | None = None, minutes: int | None = None) -> None:
+def run_agent(ctx: "Context", agent: str, role: str, system: str, user: str, *, steps: int, finished: Callable[[], bool], unfinished: Callable[[], str | None], name: str | None = None, minutes: int | None = None, halfway: Callable[[], str | None] | None = None) -> None:
     """Lets one agent work with its own tools until its job is done or its steps run out.
 
     unfinished gives the reminder for an agent that stops too early, or None if it may stop.
+    halfway is asked once, when half the steps or half the time is used.
     """
     messages: list[dict[str, Any]] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     tools = [tool.schema() for tool in tools_for(agent)]
     reminders = refusals = 0
     end = time.monotonic() + minutes * 60 if minutes else None
-    for _ in range(steps):
+    for number in range(steps):
         if ctx.out_of_time() or (end is not None and time.monotonic() > end):
             return
+        if halfway and (number >= steps // 2 or (end is not None and time.monotonic() > end - minutes * 30)):
+            if note := halfway():
+                messages.append({"role": "user", "content": note})
+            halfway = None
         _trim(messages)
         try:
             reply = ctx.services.models.ask(ctx, name or agent, role, messages, tools=tools)

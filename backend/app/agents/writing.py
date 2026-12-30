@@ -40,7 +40,7 @@ def _material(ctx: "Context", inputs: VerdictInputs) -> dict[str, Any]:
     allowed = best_verdict(inputs, findings)
     ratios = [ratio for ratio in ctx.store.ratios(ctx.case_id) if ratio.result != "not_found"]
     facts = [{name: value for name, value in describe_fact(fact, sources).items() if name not in ("page_id", "origin", "question_id")} for fact in ctx.store.facts(ctx.case_id)]
-    return {**case_facts(ctx), "verdict": label(inputs.goal, decision.final_draft_verdict), "step": step(inputs.goal, decision.final_draft_verdict), "rule_used": decision.rule_used, "rule_reasons": allowed.reasons, "conditions": allowed.conditions,
+    return {**case_facts(ctx), "verdict": label(inputs.goal, decision.final_draft_verdict), "step": step(inputs.goal, decision.final_draft_verdict, decision.missing_information), "missing_information": decision.missing_information, "rule_used": decision.rule_used, "rule_reasons": allowed.reasons, "conditions": allowed.conditions,
             "decided_by": decision.decided_by, "confidence": f"{decision.confidence}: {decision.confidence_reason}", "reasons_for": decision.reasons_for, "reasons_against": decision.reasons_against, "would_change_verdict": decision.would_change_verdict,
             "findings": [{"finding_id": finding.id, "code": finding.code, "severity": finding.severity_after, "summary": finding.summary} for finding in findings],
             "ratios": [{name: value for name, value in {"ratio_id": ratio.id, "code": ratio.code, "name": ratio.name, "case": ratio.case_name, "variant": ratio.variant if ratio.variant != "main" else None, "value": ratio.display, "level": ratio.level, "sector_level": ratio.sector_level,
@@ -92,11 +92,19 @@ def _add_verdict(ctx: "Context", inputs: VerdictInputs, report_id: str) -> None:
     allowed = best_verdict(inputs, ctx.store.findings(ctx.case_id))
     section = next(section for section in ctx.store.report(ctx.case_id).sections if section.key == "decision_summary")
     who = "a person, after a split or unclear result" if decision.decided_by == "person" else "the Decision agent, inside the coded limits"
-    lines = [f"Draft verdict: {label(inputs.goal, decision.final_draft_verdict)}. {config()['labels']['verdict']}",
+    waiting = " Information is missing, so this can change once it arrives." if decision.missing_information else ""
+    lines = [f"Draft verdict: {label(inputs.goal, decision.final_draft_verdict)}.{waiting} {config()['labels']['verdict']}",
              f"Rule used: {decision.rule_used}. {'. '.join(allowed.reasons)}." if allowed.reasons else f"Rule used: {decision.rule_used}.",
              f"Confidence: {decision.confidence}. {decision.confidence_reason}. Decided by {who}.", f"{config()['labels']['review_status']}."]
-    basis = {"lender": ("L1", "L16", "L17"), "equity": ("RETURN", "REQUIRED_RETURN", "E1"), "startup": ("S1", "S2", "S7")}[inputs.goal]
+    basis = {"lender": {"bank": ("K1", "K6", "K7"), "insurer": ("N1", "N2", "N3")}.get(inputs.company_type, ("L1", "L16", "L17")), "equity": ("RETURN", "REQUIRED_RETURN", "E1"), "startup": ("S1", "S2", "S7")}[inputs.goal]
     shown = [ratio for ratio in ratios if ratio.code in basis and ratio.case_name == "base" and ratio.variant == "main" and ratio.result == "ok"]
+    # Three numbers at least (A2.7): then the ratios that are High, one for each family, because they caused the result.
+    named, known = {ratio.family for ratio in shown}, {ratio.id: ratio for ratio in ratios}
+    for finding in ctx.store.findings(ctx.case_id):
+        cause = known.get(finding.source_id)
+        if len(shown) < 3 and cause and finding.severity_after in ("critical", "high") and cause.result == "ok" and cause.family not in named:
+            shown.append(cause)
+            named.add(cause.family)
     sentences = [Sentence(id=new_id("sent"), text=text, kind="judgement", ratio_ids=[ratio.id for ratio in shown]) for text in lines]
     if shown:
         sentences.insert(1, Sentence(id=new_id("sent"), text="The numbers behind it: " + "; ".join(f"{ratio.name} ({ratio.code}) {ratio.display}{', an estimate' if ratio.estimate else ''}" for ratio in shown) + ".", kind="fact", ratio_ids=[ratio.id for ratio in shown], citation_result="supported", citation_reason="Copied by code from the ratio table"))

@@ -63,7 +63,7 @@ def test_maintenance_capex_is_not_guessed_from_total_capex():
     evidence = gds_evidence(make_case(), make_questions("lender"))
     evidence.facts = [item for item in evidence.facts if item.item != "depreciation_amortisation"]
     results = run_rules(evidence)
-    assert results.ratio("L16").result == "not_found" and results.allowed.verdict == "need_more_information"
+    assert results.ratio("L16").result == "not_found" and results.allowed.verdict == "no_lend_for_now"
 
 
 def test_sector_level_is_shown_beside_the_general_level():
@@ -89,8 +89,10 @@ def test_three_high_families_still_give_lend_with_conditions(gds):
     assert step("lender", gds.allowed.verdict) == "Send with conditions"
 
 
-def test_l1_below_one_can_never_be_lowered(gds):
-    assert next(finding for finding in gds.findings if finding.code == "L1").can_lower is False
+def test_a_failed_core_test_can_never_be_lowered(gds):
+    """PRD 1.11, 7.3: L16 is a core test and fails at 0.90x. L1 isn't one any more."""
+    lowered = {finding.code: finding.can_lower for finding in gds.findings if finding.source_type == "ratio"}
+    assert lowered["L16"] is False and lowered["L1"] is True and lowered["L3"] is True
 
 
 def test_a13_1_equity_ratios():
@@ -101,6 +103,14 @@ def test_a13_1_equity_ratios():
     assert results.ratio("FCF").display == "-1,245,300,000.00"
     assert results.ratio("GROWTH").display == "10.8%"
     assert results.ratio("MARGIN").display == "47.3%"
+
+
+def test_pre_tax_profit_includes_associates_like_the_reference():
+    """Seen live: the 20-F's own line is "before income taxes and share of results of equity method investees", RMB 713 million."""
+    results = run_rules(gds_evidence(make_case("equity"), make_questions("equity"), pre_tax_profit="713.151"))
+    assert results.ratio("E3").display == "165.4%" and any("net profit + tax" in note for note in results.ratio("E3").notes)
+    same = run_rules(gds_evidence(make_case("equity"), make_questions("equity"), pre_tax_profit="1429.1"))
+    assert same.ratio("E3").display == "165.4%" and not any("net profit + tax" in note for note in same.ratio("E3").notes)
 
 
 PARTS = {"short_term_borrowings": "2951.734", "long_term_borrowings": "23363.213", "finance_leases_current": "697.142", "finance_leases_noncurrent": "7053.979", "convertible_bonds_noncurrent": "12144.371"}
@@ -183,13 +193,13 @@ def test_a_calculated_breach_that_the_accounts_deny_is_a_question_not_a_fact():
     case = make_case()
     evidence = gds_evidence(case, make_questions("lender"))
     evidence.facts += [fact("covenant_max_gross_leverage", "2.5", case=case, end=date(2030, 1, 1)).model_copy(update={"period_start": date(2024, 1, 1)}), fact("covenant_compliance_stated", None, case=case, text_value="yes")]
-    assert run_rules(evidence).allowed.verdict == "need_more_information"
+    assert run_rules(evidence).allowed.verdict == "no_lend_for_now"
 
 
 def test_one_figure_about_next_year_never_replaces_the_accounts():
     case = make_case()
     evidence = gds_evidence(case, make_questions("lender"))
-    evidence.facts += [fact("capital_spending_guidance", "4000", case=case, end=date(2026, 12, 31)), fact("principal_due_12m", "3648.9", case=case, end=date(2026, 12, 31)), fact("principal_due_12m", "9999", case=case, end=date(2027, 9, 30)),
+    evidence.facts += [fact("capex_next_12m", "4000", case=case, end=date(2026, 12, 31)), fact("principal_due_12m", "3648.9", case=case, end=date(2026, 12, 31)), fact("principal_due_12m", "9999", case=case, end=date(2027, 9, 30)),
                        fact("revenue", "12600", case=case, end=date(2026, 12, 31))]
     results = run_rules(evidence)
     assert results.history.current.label == "year to 2025-12-31"
@@ -214,7 +224,7 @@ def test_a_row_with_the_figures_own_name_wins():
 
 def test_a_breached_covenant_without_a_waiver_is_critical():
     breached = covenant_run("3.5")
-    assert breached.allowed.verdict == "dont_lend" and breached.allowed.row == "Critical event confirmed"
+    assert breached.allowed.verdict == "no_lend" and breached.allowed.row == "Critical event confirmed"
     waived = covenant_run("3.5", waiver=True)
-    assert waived.allowed.verdict != "dont_lend"
+    assert waived.allowed.verdict != "no_lend"
     assert waived.ratio("L4", variant="loan covenant").level == "warning"

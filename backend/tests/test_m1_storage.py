@@ -44,7 +44,7 @@ def filled(store):
                                   likely_explanation="Secret explanation", settling_action="Ask the treasurer", state="open")
     store.add_gap(case.id, question_id="LEN-4", item="undrawn_committed_lines", reason="not_found", tried=["annual report"], request="Send the facility letters")
     ratio = Ratio(id=new_id("ratio"), code="L3", name="Net leverage", value="6.15", display="6.15x", result="ok", formula="x", level="high")
-    finding = Finding(id=new_id("find"), source_type="ratio", source_id=ratio.id, code="L3", area="debt_load", severity="high", severity_after="high", summary="Leverage is high")
+    finding = Finding(id=new_id("find"), source_type="ratio", source_id=ratio.id, code="L3", family="debt_load", severity="high", severity_after="high", summary="Leverage is high")
     store.save_results(case.id, [ratio], [finding])
     store.add_decision(case.id, Decision(id=new_id("dec"), run_number=1, judgements=[], verdict="lend_with_conditions", reasons_for=["Cash covers debt"], reasons_against=["Leverage"], would_change_verdict=["Refinancing plan"], final_draft_verdict="lend_with_conditions"))
     report = store.start_report(case.id)
@@ -324,6 +324,42 @@ def test_login_routes(client):
     codes = [client.post("/api/auth/login", json={"username": "carol", "password": "wrong"}).status_code for _ in range(6)]
     assert codes == [401] * 5 + [429]
     assert "wrong" not in client.post("/api/auth/register", json={"username": "x y", "password": "wrong-secret-value"}).text
+
+
+def test_a_database_from_an_older_build_is_refused_and_left_alone(tmp_path, key):
+    from app.data.store import FORMAT, OldDatabase
+    path = tmp_path / "old.db"
+    OwnerStore(path, key).close()
+    OwnerStore(path, key).close()  # The same format opens again
+    db = sqlite3.connect(path)
+    assert db.execute("PRAGMA user_version").fetchone()[0] == FORMAT
+    db.execute("PRAGMA user_version=0")  # Every build before rule version 6
+    db.close()
+    before = path.read_bytes()
+    with pytest.raises(OldDatabase, match="format 0"):
+        OwnerStore(path, key)
+    assert path.read_bytes() == before
+
+
+def test_an_old_account_gets_a_plain_message(client, app, tmp_path):
+    alice = register(client, "alice")
+    assert client.post("/api/auth/logout", headers=alice).status_code == 204
+    files = list((tmp_path / "var" / "owners").glob("*.db"))
+    assert len(files) == 1
+    db = sqlite3.connect(files[0])
+    db.execute("PRAGMA user_version=0")
+    db.close()
+    reply = client.post("/api/auth/login", json={"username": "alice", "password": "correct horse battery"})
+    assert reply.status_code == 409 and reply.json()["code"] == "old_data" and "older version" in reply.json()["message"]
+    assert str(tmp_path) not in reply.text and files[0].exists()
+
+
+def test_company_type_is_part_of_a_case(client):
+    alice = register(client, "alice")
+    assert client.post("/api/cases", json={"goal": "lender", "company_name": GDS}, headers=alice).json()["company_type"] == "ordinary"
+    made = client.post("/api/cases", json={"goal": "lender", "company_name": "Example Bank", "company_type": "bank", "borrower_type": "new_business"}, headers=alice).json()
+    assert (made["company_type"], made["borrower_type"]) == ("bank", "new_business")
+    assert client.post("/api/cases", json={"goal": "lender", "company_name": GDS, "company_type": "fund"}, headers=alice).status_code == 422
 
 
 def test_new_case_rules(client):

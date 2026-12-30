@@ -32,8 +32,8 @@ def check(models: Models, model: str, ability: str) -> tuple[bool, str]:
             reply = models.complete(model, [{"role": "user", "content": "Revenue was 11,432.3. Save it with save_fact, item revenue."}], tools=_TOOL)
             passed = bool(reply.calls) and "11,432.3" in json.loads(reply.calls[0].arguments).get("value", "")
         elif ability == "structured answer":
-            reply = models.complete(model, [{"role": "user", "content": 'Cash covers debt 3 times. Answer with JSON only: {"verdict": "lend" or "dont_lend", "reason": "..."}'}], response_format={"type": "json_object"})
-            passed = json.loads(reply.text).get("verdict") in ("lend", "dont_lend")
+            reply = models.complete(model, [{"role": "user", "content": 'Cash covers debt 3 times. Answer with JSON only: {"verdict": "lend" or "no_lend", "reason": "..."}'}], response_format={"type": "json_object"})
+            passed = json.loads(reply.text).get("verdict") in ("lend", "no_lend")
         else:
             reply = models.complete(model, [{"role": "user", "content": [{"type": "text", "text": "Copy the text in this picture."}, {"type": "image_url", "image_url": {"url": _picture()}}]}])
             passed = "11,432.3" in reply.text

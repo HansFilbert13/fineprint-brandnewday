@@ -8,11 +8,11 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field, field_validator
 
-from ..data.quotes import is_percentage, number_in_quote
+from ..data.quotes import in_percentage_row, is_percentage, number_in_quote
 from ..data.store import new_id
 from ..rules.compare import compare, compare_words
 from ..rules.figures import company_words, fact_amount
-from ..schemas import Action, Company, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
+from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
 from ..settings import config, event_rules, figure_names
 from .base import Arguments, ToolProblem, tool
 from .services import has_id_number
@@ -22,8 +22,8 @@ if TYPE_CHECKING:
 
 _CURRENCIES = {"CNY": "RMB", "RMB": "RMB", "¥": "RMB", "US$": "USD", "$": "USD", "USD": "USD", "HK$": "HKD", "HKD": "HKD"}
 # Shown in brackets as money going out, but kept as positive amounts.
-_POSITIVE = {"capital_spending", "maintenance_capex", "impairment_losses", "one_off_losses", "lease_payments", "dividends_paid", "dividends_and_distributions", "cost_of_sales", "interest_expense", "cash_tax_paid",
-             "depreciation_amortisation", "short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "total_liabilities", "current_liabilities", "capitalised_interest", "unrealised_bond_losses", "interest_paid_in_operating_cash_flow"}
+_POSITIVE = {"capital_spending", "maintenance_capex", "impairment_losses", "one_off_losses", "lease_payments", "dividends_paid", "dividends_and_distributions", "cost_of_sales", "interest_expense", "cash_tax",
+             "depreciation_amortisation", "short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "total_liabilities", "current_liabilities", "interest_capitalised", "unrealised_bond_losses", "interest_paid", "interest_received", "debt_due_by_year", "principal_due_12m", "debt_repayable_on_demand", "on_demand_due_after_12m", "one_off_gains_after_tax", "latest_quarter_one_off_gains"}
 
 
 def clean_number(value: Any) -> Any:
@@ -38,6 +38,30 @@ def clean_number(value: Any) -> Any:
     return text.rstrip("%x") or None
 
 
+def tax_sign(value: str, quote: str) -> str:
+    """Income tax expense as a positive number, and a tax credit as a negative one.
+
+    Accounts print a charge as "Tax charge | (7,310)" and a credit as "Income tax expense (benefit) | (500)". XBRL figures already
+    have the right sign. Read the wrong way, a charge would add to the cash that repays a loan.
+    """
+    row = next((row for row in quote.split("\n") if number_in_quote(value, row)), quote).casefold()
+    if "us-gaap:" in row or "ifrs-full:" in row:
+        return value
+    amount = value.removeprefix("-")
+    # The page decides, not the agent, which often leaves the brackets out.
+    printed = re.sub(r"(?<=\d),(?=\d{3})", "", row.replace("\u2212", "-"))
+    in_brackets = bool(re.search(rf"[(-]\s*(?:[a-z$]+\s*)?{re.escape(amount)}(?![\d.]*\d)", printed))
+    if re.search(r"\((benefit|credit|income)s?\)", row):  # "Income tax expense (benefit)": brackets are the credit
+        return f"-{amount}" if in_brackets else amount
+    if re.search(r"\((expense|charge)s?\)", row):  # "Income tax benefit (expense)": brackets are the charge
+        return amount if in_brackets else f"-{amount}"
+    if re.search(r"\b(benefit|credit)s?\b", row) and not re.search(r"\b(expense|charge)s?\b", row):
+        return f"-{amount}"
+    return amount
+
+
+# Endings that researchers add to last year's figure
+_EARLIER = re.compile(r"_(prior|previous|last)(_(year|period))?$")
 _UNFINISHED = re.compile(r"\bplaceholder\b|\bneed(s)? (the )?correct page\b|\bto be (found|confirmed|completed)\b|\bTBD\b|\bTBC\b", re.I)
 
 
@@ -73,6 +97,8 @@ class SaveFact(Arguments):
 def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     _question(ctx, args.question_id)
     kinds, value, unit, currency = figure_names(), args.value, args.unit, args.currency
+    if args.item not in kinds and args.period_end and (stem := _EARLIER.sub("", args.item)) in kinds:
+        args = args.model_copy(update={"item": stem})  # An earlier period has the same name (TECH_SPEC 6), and its own date
     known = kinds.get(args.item)
     if args.event_rule and args.event_rule not in event_rules():
         raise ToolProblem(f"Unknown event code {args.event_rule}. Use one of: {', '.join(event_rules())}")
@@ -90,7 +116,7 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         if not number_in_quote(value, args.quote):
             raise ToolProblem(f"The number {value} isn't in the quote. Give the number as printed on the page, and set scale to match the page")
         percentage = is_percentage(value, args.quote)
-        if known and known["kind"] == "rate" and percentage:
+        if known and known["kind"] == "rate" and (percentage or in_percentage_row(value, args.quote) or abs(Decimal(value)) > known.get("highest_as_ratio", Decimal("Infinity"))):
             unit = "percent"
         if known and known["kind"] in ("flow", "balance", "price", "count") and percentage:
             raise ToolProblem(f"{value} is a percentage on that page, not an amount. Save the amount, or use a figure that is a share, such as largest_customer_share")
@@ -102,6 +128,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
                 raise ToolProblem("Give the period_start and period_end this figure covers")
         if args.item in _POSITIVE:
             value = value.lstrip("-")
+        if args.item == "income_tax_expense":
+            value = tax_sign(value, args.quote)
     if currency:
         currency = _CURRENCIES.get(currency.strip().upper(), currency.strip().upper())
     company = args.company or ctx.case.company.legal_name
@@ -217,7 +245,8 @@ class PlannedQuestion(Arguments):
 
 class SavePlan(Arguments):
     company_match: int | None = Field(default=None, ge=0, description="The number of the best match from find_company")
-    borrower_type: Literal["large", "sme"] | None = None
+    borrower_type: BorrowerType | None = Field(default=None, description="Lender only, for an unlisted company: sme, startup, new_business (under 1 year old) or large")
+    company_type: CompanyType | None = Field(default=None, description="bank or insurer, if this company is one. They are tested with other ratios")
     assumptions: list[str] = Field(default_factory=list, max_length=20, description="One sentence for each unknown answer")
     questions: list[PlannedQuestion] = Field(min_length=1, max_length=30, description="Every checklist question, ordered by effect on the decision")
 
@@ -256,6 +285,8 @@ def save_plan(ctx: "Context", agent: str, args: SavePlan) -> dict[str, Any]:
     if case.goal == "lender":
         listed = ctx.case.company.listed_on_hkex or ctx.case.company.stock_code
         ctx.store.update_case(ctx.case_id, borrower_type="large" if listed else args.borrower_type or case.borrower_type)
+    if args.company_type and case.company_type == "ordinary":  # Never undoes the user's own choice. They confirm the plan either way
+        ctx.store.update_case(ctx.case_id, company_type=args.company_type)
     ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*case.assumptions, *args.assumptions])))
     ctx.store.set_questions(ctx.case_id, questions)
     ctx.inbox["plan_saved"] = True

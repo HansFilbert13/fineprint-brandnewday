@@ -9,10 +9,10 @@ from typing import TYPE_CHECKING
 
 from ..rules.figures import same_company
 from ..schemas import Question
-from ..settings import checklist, config, event_rules, figure_names
+from ..settings import checklist, config, event_rules, figure_names, figures_for
 from ..tools import call_tool
 from ..tools.research import reportable_figures
-from .checking import relevant_questions
+from .checking import missing_key_figures, relevant_questions
 from .common import as_json, case_facts, prompt
 from .context import Assignment, Stopped
 from .models import ModelFailed, run_agent
@@ -28,22 +28,26 @@ def run_research(ctx: "Context") -> bool:
     """One round. Returns False if there is nothing left to research."""
     limits = config()["limits"]
     ctx.assignments, ctx.finished_reason = [], None
-    waiting = _waiting(ctx)
-    if ctx.round > limits["research_rounds"] or ctx.out_of_time() or not waiting:
+    waiting, missing = _waiting(ctx), missing_key_figures(ctx) if ctx.round == 2 else []
+    if ctx.round > limits["research_rounds"] or ctx.out_of_time() or not (waiting or missing):
         close_open_questions(ctx)
         return False
     ctx.say("supervisor", f"Research round {ctx.round} of {limits['research_rounds']}")
     done = lambda: bool(ctx.finished_reason) or len(ctx.assignments) >= limits["researchers_at_once"]  # noqa: E731
     try:
-        run_agent(ctx, "supervisor", "check", prompt("supervisor"), as_json({**case_facts(ctx), "round": ctx.round}), steps=limits["supervisor_steps"], finished=done,
-                  unfinished=lambda: None if ctx.assignments else "Assign research to the free researchers. If nothing useful is left, call finish_research.")
+        if waiting:
+            run_agent(ctx, "supervisor", "check", prompt("supervisor"), as_json({**case_facts(ctx), "round": ctx.round}), steps=limits["supervisor_steps"], finished=done,
+                      unfinished=lambda: None if ctx.assignments else "Assign research to the free researchers. If nothing useful is left, call finish_research.")
     except ModelFailed as error:
         ctx.say("supervisor", f"{error}. Questions go to their usual researchers")
-    if ctx.finished_reason and ctx.round > 1:
+    if ctx.finished_reason and ctx.round > 1 and not missing:
         ctx.say("supervisor", ctx.finished_reason)
         close_open_questions(ctx)
         return False
-    _fill(ctx, waiting if ctx.round == 1 else [question for question in waiting if question.critical] if not ctx.assignments else [])
+    if not ctx.finished_reason:
+        _fill(ctx, waiting if ctx.round == 1 else [question for question in waiting if question.critical] if not ctx.assignments else [])
+    if missing:
+        _look_again(ctx, missing)
     if not ctx.assignments:
         close_open_questions(ctx)
         return False
@@ -72,7 +76,7 @@ def fill_reported_figures(ctx: "Context") -> int:
         return 0  # Only for a company whose own SEC record was matched by name
     home: dict[str, str] = {}
     for rule in checklist(case.goal):
-        for name in rule.get("figures", []):
+        for name in figures_for(rule, case.company_type):
             home.setdefault(name, rule["id"])
     questions = {question.id for question in ctx.store.questions(ctx.case_id)}
     wanted = [name for name in home if name in reportable_figures() and home[name] in questions]
@@ -124,9 +128,27 @@ def _fill(ctx: "Context", waiting: list[Question]) -> None:
                 break
 
 
+def _look_again(ctx: "Context", missing: list[list[str]]) -> None:
+    """Sends the financial researcher after the figures that the decision turns on, by name."""
+    names = [name for group in missing for name in group]
+    homes = [rule["id"] for rule in checklist(ctx.case.goal) if set(names) & set(figures_for(rule, ctx.case.company_type))]
+    planned = {question.id for question in ctx.store.questions(ctx.case_id)}
+    kinds = figure_names()
+    focus = "The decision needs these figures, and none is saved yet. Look for each one by name before anything else: " + "; ".join(" or ".join(f"{name} ({kinds[name]['text']})" for name in group) for group in missing)
+    mine = next((assignment for assignment in ctx.assignments if assignment.researcher == "financial"), None)
+    if mine is None:
+        if len(ctx.assignments) >= config()["limits"]["researchers_at_once"]:
+            ctx.assignments.pop()
+        mine = Assignment("financial", [])
+        ctx.assignments.append(mine)
+    mine.question_ids = list(dict.fromkeys([*(home for home in homes if home in planned), *mine.question_ids]))[: config()["limits"]["questions_per_assignment"]]
+    mine.focus = f"{focus}. {mine.focus}".strip()
+    ctx.say("supervisor", f"Looking again for: {', '.join(group[0].replace('_', ' ') for group in missing)}")
+
+
 def _figures_for(ctx: "Context", question_ids: list[str]) -> dict[str, str]:
     kinds = figure_names()
-    wanted = [name for rule in checklist(ctx.case.goal) if rule["id"] in question_ids for name in rule.get("figures", [])]
+    wanted = [name for rule in checklist(ctx.case.goal) if rule["id"] in question_ids for name in figures_for(rule, ctx.case.company_type)]
     return {name: f"{kinds[name]['text']} ({kinds[name]['kind']})" for name in dict.fromkeys(wanted)}
 
 
@@ -156,10 +178,15 @@ def _research(ctx: "Context", assignment: Assignment) -> None:
         reminded.append(True)
         return f"Not finished yet. Questions without a fact or gap: {', '.join(still_open) or 'none'}. Figures not saved yet: {', '.join(missing) or 'none'}. Save the ones you can find, report one gap for the rest, then answer done."
 
+    def halfway() -> str | None:
+        """In a live run, a researcher read 40 pages and ran out of time with nothing saved."""
+        empty = [question.id for question in mine if question.id not in answered()]
+        return f"Half of your time is used, and nothing is saved for {', '.join(empty)}. Save what you have already read about them now, with its page and quote. Then go on." if empty else None
+
     try:
         # The agent says when it is done. Having one fact for each question isn't enough to stop early.
         run_agent(ctx, role, "research", prompt(f"researcher_{role}"), user, steps=config()["limits"]["researcher_steps" if ctx.round == 1 else "follow_up_steps"], finished=lambda: False, name=f"researcher_{role}", minutes=config()["limits"]["round_minutes"],
-                  unfinished=unfinished)
+                  unfinished=unfinished, halfway=halfway)
     except Stopped:
         raise
     except ModelFailed as error:

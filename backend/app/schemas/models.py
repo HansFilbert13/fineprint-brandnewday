@@ -9,7 +9,8 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 Goal = Literal["lender", "equity", "startup"]
-BorrowerType = Literal["large", "sme"]
+BorrowerType = Literal["large", "sme", "startup", "new_business"]  # A3.10. new_business has traded for less than 1 year
+CompanyType = Literal["ordinary", "bank", "insurer"]  # Banks use K1 to K9 and insurers N1 to N3, not the L ratios (A4.9)
 Tier = Literal["A", "B", "C", "D"]
 Scale = Literal["one", "thousand", "million", "billion"]
 Severity = Literal["critical", "high", "medium", "low"]
@@ -94,7 +95,6 @@ class Intake(Strict):
     """Answers from PRD section 4. Anything unknown stays null and becomes a stated assumption."""
     known_concerns: str | None = None
     sector: str | None = None
-    company_kind: Literal["ordinary", "bank", "insurer"] | None = None
     # Lender
     facility_type: Literal["working_capital", "general", "equipment", "property"] | None = None
     amount: DecimalText | None = None
@@ -152,6 +152,7 @@ class Case(Strict):
     created_at: datetime
     goal: Goal
     borrower_type: BorrowerType | None = None
+    company_type: CompanyType = "ordinary"
     company: Company
     as_of_date: date
     report_language: Literal["en"] = "en"
@@ -311,7 +312,7 @@ class Finding(Strict):
     source_type: Literal["ratio", "conflict", "event", "claim", "trend"]
     source_id: str
     code: str
-    area: str
+    family: str  # A2.2
     severity: Severity
     severity_after: Severity
     confirmed: bool = True
@@ -335,6 +336,7 @@ class Decision(Strict):
     reasons_for: list[str]
     reasons_against: list[str]
     would_change_verdict: list[str]
+    missing_information: bool = False  # Set by code. For a share the verdict is then still "hold" (A2.7)
     best_verdict_allowed: str | None = None
     rule_used: str | None = None
     final_draft_verdict: str | None = None

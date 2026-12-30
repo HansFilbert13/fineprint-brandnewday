@@ -25,7 +25,7 @@ def as_json(value: Any) -> str:
 def case_facts(ctx: "Context") -> dict[str, Any]:
     """What every agent may know about the case."""
     case = ctx.case
-    return {"goal": case.goal, "company": case.company.model_dump(exclude_none=True, exclude={"scope_evidence", "confirmed_by_user"}), "as_of_date": str(case.as_of_date), "borrower_type": case.borrower_type,
+    return {"goal": case.goal, "company": case.company.model_dump(exclude_none=True, exclude={"scope_evidence", "confirmed_by_user"}), "as_of_date": str(case.as_of_date), "borrower_type": case.borrower_type, "company_type": case.company_type,
             "intake_answers": case.intake.model_dump(exclude_none=True), "assumptions": case.assumptions}
 
 
