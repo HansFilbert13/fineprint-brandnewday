@@ -1008,7 +1008,7 @@ Two independent checks read the log, the reference and the review pack again. **
 
 # Rule version 7: 27 changes (30 December 2026)
 
-Dixon told us that he and Hans approve the ten fixes from round 4 (68 to 77) and 17 smaller choices (78 to 94). Three AI reviewers read the draft and a fourth challenged their findings: 58 of 59 held up. Frozen as version 7 (SHA-256 `432bb8d0c2a25436...`, commit `4ef0c7b`). C1 of the reference lists every change.
+Dixon told us that he and Hans approve the ten fixes from round 4 (68 to 77) and 17 smaller choices (78 to 94). **Dixon approved the 17 as a set before the full list was shown to him.** The list was shown right after, so he and Hans can still change any of them. A change would mean that round 5 can't count as clean. Three AI reviewers read the draft and a fourth challenged their findings: 58 of 59 held up. Frozen as version 7 (SHA-256 `432bb8d0c2a25436...`, commit `4ef0c7b`). C1 of the reference lists every change.
 
 ## Rerun of earlier cases under version 7
 
