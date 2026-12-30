@@ -32,6 +32,27 @@ The server is at <http://localhost:8000>, and its description is at `/docs` and 
 
 **If a login answers with the code `old_data`,** that account's cases were saved by an older build. Stages, verdict names and figure names have changed since, so those cases can't be opened, and the server leaves the file alone. Register a new account, or delete the `var` folder if you don't need any of the data in it.
 
+## Set up Google sign-in
+
+People sign in with a Google account. One person does this once, for free:
+
+1. Open <https://console.cloud.google.com/auth/clients> and make a project.
+2. Google asks for an app name and a contact email first. Choose **External**.
+3. Choose **Create client**, then **Web application**.
+4. Under **Authorized JavaScript origins**, add these:
+   - `http://localhost`
+   - `http://localhost:8000`
+   - `http://localhost:5173`
+   - the web app's real address, once it has one
+5. Copy the **Client ID** into `backend/.env` as `GOOGLE_CLIENT_ID`. The client secret isn't needed.
+6. While the app is in **Testing** at Google, add each person under **Audience**, **Test users**.
+
+Restart the server and open <http://localhost:8000/login>. After signing in there, `/docs` works too.
+
+To let only some people in, list their addresses in `ALLOWED_EMAILS`. Every run costs search and model credits, so do this before the server is public.
+
+Accounts from a build with passwords can't be opened any more. Their files are left alone.
+
 ## Test it
 
 ```powershell

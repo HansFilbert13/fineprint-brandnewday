@@ -78,6 +78,8 @@ class Secrets:
     data_dir: Path = BACKEND / "var"
     frontend_origin: str = "http://localhost:5173"
     cookie_secure: bool = False
+    google_client_id: str = ""  # Public: every visitor's browser sees it
+    allowed_emails: frozenset[str] = frozenset()  # Empty: every Google account may sign in
 
 
 def parse_master_key(text: str) -> bytes:
@@ -107,4 +109,6 @@ def secrets() -> Secrets:
         data_dir=data_dir if data_dir.is_absolute() else BACKEND / data_dir,
         frontend_origin=values.get("FRONTEND_ORIGIN") or "http://localhost:5173",
         cookie_secure=(values.get("COOKIE_SECURE") or "").lower() == "true",
+        google_client_id=(values.get("GOOGLE_CLIENT_ID") or "").strip(),
+        allowed_emails=frozenset(email.strip().casefold() for email in (values.get("ALLOWED_EMAILS") or "").split(",") if email.strip()),
     )

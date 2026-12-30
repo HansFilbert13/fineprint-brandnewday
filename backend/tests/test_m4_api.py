@@ -18,6 +18,7 @@ from app.data.encryption import new_key
 from app.main import create_app
 from app.settings import Secrets
 
+from . import google_double
 from .conftest import GDS, register
 from .fakes import FakeEdgar, FakeGleif, FakeSearch, docx_file, pdf_file, scanned_pdf, web, xlsx_file
 from .scripted import GLEIF, Reply, ScriptedModels, call, edgar
@@ -26,8 +27,8 @@ NOTE = "AI-generated report. Not reviewed by a person"
 
 
 def make_client(tmp_path, models=None, **services):
-    keys = Secrets(master_key=new_key(), data_dir=tmp_path / "var", llm_api_key="sk-test-secret", tavily_api_key="tvly-test-secret", sec_contact_email="test@example.com")
-    return TestClient(create_app(keys, Services(**{**dict(edgar=edgar(), gleif=GLEIF, search=FakeSearch(), web=web({}), models=models or ScriptedModels()), **services})), base_url="http://localhost:8000")
+    keys = Secrets(master_key=new_key(), data_dir=tmp_path / "var", llm_api_key="sk-test-secret", tavily_api_key="tvly-test-secret", sec_contact_email="test@example.com", google_client_id="test-client")
+    return TestClient(create_app(keys, verify=google_double.verify, services= Services(**{**dict(edgar=edgar(), gleif=GLEIF, search=FakeSearch(), web=web({}), models=models or ScriptedModels()), **services})), base_url="http://localhost:8000")
 
 
 @pytest.fixture
@@ -233,7 +234,7 @@ def test_a_run_goes_on_after_logout_and_resumes_after_a_restart(tmp_path):
         client.post("/api/auth/logout", headers=alice)
         assert client.get(f"/api/cases/{case_id}", headers=alice).status_code == 401
         time.sleep(4)
-        again = client.post("/api/auth/login", json={"username": "alice", "password": "correct horse battery"}).json()
+        again = google_double.sign_in(client, "alice").json()
         client.cookies.clear()
         until(client, {"Authorization": f"Bearer {again['token']}"}, case_id, "finished")
 

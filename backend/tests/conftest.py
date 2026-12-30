@@ -12,6 +12,8 @@ from app.main import create_app
 from app.schemas import Case, Company, Intake, Question
 from app.settings import Secrets, checklist
 
+from . import google_double
+
 GDS = "GDS Holdings Limited"
 
 
@@ -47,7 +49,7 @@ def make_questions(goal: str, status="verified", **changed) -> list[Question]:
 
 @pytest.fixture
 def app(tmp_path):
-    return create_app(Secrets(master_key=new_key(), data_dir=tmp_path / "var", sec_contact_email="test@example.com"))
+    return create_app(Secrets(master_key=new_key(), data_dir=tmp_path / "var", sec_contact_email="test@example.com", google_client_id="test-client"), verify=google_double.verify)
 
 
 @pytest.fixture
@@ -57,8 +59,8 @@ def client(app):
 
 
 def register(client: TestClient, name: str) -> dict[str, str]:
-    """Registers a user and returns their Bearer header. The cookie is dropped so tests can mix users."""
-    reply = client.post("/api/auth/register", json={"username": name, "password": "correct horse battery"})
-    assert reply.status_code == 201, reply.text
+    """Signs a user in and returns their Bearer header. The cookie is dropped so tests can mix users."""
+    reply = google_double.sign_in(client, name)
+    assert reply.status_code == 200, reply.text
     client.cookies.clear()
     return {"Authorization": f"Bearer {reply.json()['token']}"}

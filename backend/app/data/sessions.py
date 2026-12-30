@@ -19,7 +19,8 @@ from .store import OwnerStore
 class Owner:
     """The logged-in owner. Agents and routes get this object, never a key or a file path."""
     user_id: str
-    username: str
+    name: str
+    email: str
     store: OwnerStore = field(repr=False)
     holders: int = 0  # Open sessions plus running jobs
 
@@ -55,7 +56,7 @@ class SessionStore:
             self._drop_expired()
             owner = self._owners.get(unlocked.user_id)
             if owner is None:
-                owner = Owner(unlocked.user_id, unlocked.username, OwnerStore(unlocked.database, unlocked.key))
+                owner = Owner(unlocked.user_id, unlocked.name, unlocked.email, OwnerStore(unlocked.database, unlocked.key))
                 self._owners[unlocked.user_id] = owner
             owner.holders += 1
             self._sessions[hashlib.sha256(token.encode()).hexdigest()] = _Session(owner, self._clock() + self._seconds)

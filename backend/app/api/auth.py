@@ -1,31 +1,35 @@
+"""Sign in with Google. There are no passwords, and no separate registration: the first sign-in makes the account."""
 from __future__ import annotations
 
-import threading
-import time
+from pathlib import Path
 
 from fastapi import APIRouter, Request, Response
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from ..data.accounts import UsernameTaken, WrongLogin
-from ..settings import config, secrets
+from ..data.google import NotGoogle
+from ..data.net import ServiceError
+from ..settings import config
 from .deps import COOKIE, CurrentOwner, session_token
 from .errors import ApiError
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+page = APIRouter(include_in_schema=False)
 
 
-class Login(BaseModel):
+class GoogleSetup(BaseModel):
+    client_id: str
+    nonce: str = Field(description="Use it once, within 10 minutes. Give it to Google's button")
+
+
+class GoogleCredential(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    username: str = Field(min_length=3, max_length=120, pattern=r"^[\w.@+-]+$")
-    password: SecretStr = Field(min_length=1, max_length=200)
-
-
-class Register(Login):
-    password: SecretStr = Field(min_length=10, max_length=200)
+    credential: SecretStr = Field(min_length=1, max_length=8000, description="What Google's button gives back")
 
 
 class User(BaseModel):
-    username: str
+    name: str
+    email: str
 
 
 class LoggedIn(User):
@@ -33,53 +37,37 @@ class LoggedIn(User):
     token_type: str = "bearer"
 
 
-class Throttle:
-    """Slows down password guessing: five wrong tries for one name lock it for a minute."""
-
-    def __init__(self, tries: int = 5, seconds: int = 60):
-        self._tries, self._seconds = tries, seconds
-        self._failed: dict[str, list[float]] = {}
-        self._lock = threading.Lock()
-
-    def check(self, name: str) -> None:
-        with self._lock:
-            recent = [at for at in self._failed.get(name.casefold(), []) if at > time.monotonic() - self._seconds]
-            self._failed[name.casefold()] = recent
-            if len(recent) >= self._tries:
-                raise ApiError(429, "Too many wrong tries. Wait a minute, then try again")
-
-    def failed(self, name: str) -> None:
-        with self._lock:
-            self._failed.setdefault(name.casefold(), []).append(time.monotonic())
+def _client_id(request: Request) -> str:
+    if not (client_id := request.app.state.keys.google_client_id):
+        raise ApiError(503, "Google sign-in isn't set up. Add GOOGLE_CLIENT_ID to backend/.env", "google_not_set_up")
+    return client_id
 
 
-def _start(request: Request, response: Response, name: str, password: str) -> LoggedIn:
-    unlocked = request.app.state.accounts.login(name, password)
-    token = request.app.state.sessions.open(unlocked)
-    owner = request.app.state.sessions.owner(token)
-    request.app.state.jobs.resume_all(owner)  # Runs that a server restart interrupted
-    response.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=secrets().cookie_secure, max_age=config()["limits"]["session_hours"] * 3600, path="/")
-    return LoggedIn(username=unlocked.username, token=token)
+@router.get("/google")
+def google_setup(request: Request) -> GoogleSetup:
+    """What the Google button needs: the app's client ID and a one-time code."""
+    return GoogleSetup(client_id=_client_id(request), nonce=request.app.state.nonces.new())
 
 
-@router.post("/register", status_code=201)
-def register(body: Register, request: Request, response: Response) -> LoggedIn:
+@router.post("/google")
+def google_sign_in(body: GoogleCredential, request: Request, response: Response) -> LoggedIn:
+    """Signs in with what Google's button gave back. The first time, this also makes the account."""
+    state = request.app.state
     try:
-        request.app.state.accounts.register(body.username, body.password.get_secret_value())
-    except UsernameTaken:
-        raise ApiError(409, "That username is taken", "username_taken") from None
-    return _start(request, response, body.username, body.password.get_secret_value())
-
-
-@router.post("/login")
-def login(body: Login, request: Request, response: Response) -> LoggedIn:
-    throttle: Throttle = request.app.state.throttle
-    throttle.check(body.username)
-    try:
-        return _start(request, response, body.username, body.password.get_secret_value())
-    except WrongLogin as error:
-        throttle.failed(body.username)
-        raise ApiError(401, "The username or password is wrong", "wrong_login") from error
+        person = state.verify_google(body.credential.get_secret_value(), _client_id(request))
+    except NotGoogle as error:
+        raise ApiError(401, str(error), "google_refused") from None
+    except ServiceError as error:
+        raise ApiError(503, str(error), "google_unavailable") from None
+    if not state.nonces.use(person.nonce):
+        raise ApiError(401, "This Google sign-in was already used or is too old. Try again", "google_refused")
+    if state.keys.allowed_emails and person.email.casefold() not in state.keys.allowed_emails:
+        raise ApiError(403, "This Google account isn't on the list of people who may use this app", "not_allowed")
+    unlocked = state.accounts.sign_in(person)
+    token = state.sessions.open(unlocked)
+    state.jobs.resume_all(state.sessions.owner(token))  # Runs that a server restart interrupted
+    response.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=state.keys.cookie_secure, max_age=config()["limits"]["session_hours"] * 3600, path="/")
+    return LoggedIn(name=unlocked.name, email=unlocked.email, token=token)
 
 
 @router.post("/logout", status_code=204)
@@ -91,4 +79,10 @@ def logout(request: Request, response: Response) -> None:
 
 @router.get("/me")
 def me(owner: CurrentOwner) -> User:
-    return User(username=owner.username)
+    return User(name=owner.name, email=owner.email)
+
+
+@page.get("/login", response_class=HTMLResponse)
+def login_page() -> HTMLResponse:
+    """A plain sign-in page, to try the server before the web app has one."""
+    return HTMLResponse((Path(__file__).parent / "login.html").read_text(encoding="utf-8"), headers={"Referrer-Policy": "no-referrer-when-downgrade", "Cache-Control": "no-store"})

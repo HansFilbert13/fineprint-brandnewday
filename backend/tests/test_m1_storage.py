@@ -7,13 +7,15 @@ from datetime import date, timedelta
 
 import pytest
 
-from app.data.accounts import AccountStore, WrongLogin
+from app.data.accounts import AccountStore
+from app.data.google import GoogleUser
 from app.data.encryption import Cipher, DecryptionError, KeyDropped, new_key
 from app.data.quotes import find_quote, number_in_quote
 from app.data.sessions import SessionStore
 from app.data.store import ENCRYPTED, READABLE, DuplicateDocument, NotFound, OwnerStore, Refused, new_id
 from app.schemas import Action, Decision, Fact, Finding, HarmlessCheck, Ratio, Section, Sentence
 
+from . import google_double
 from .conftest import GDS, make_case, make_questions, register
 
 PAGE = "Consolidated balance sheet\nShort-term borrowings | 3,648.9 | 4,102.7\nLong-term borrowings | 42,561.6\n抵押貸款 及 其他借款"
@@ -258,30 +260,31 @@ def test_stage_changes_follow_the_table(store):
 
 
 # ------------------------------------------------------------------ accounts, sessions and (f) owner isolation
-def test_accounts_hold_no_readable_password_or_key(tmp_path):
+ALICE = GoogleUser("1234567890", "alice@example.com", "Alice Example", "")
+
+
+def test_accounts_hold_nothing_readable(tmp_path):
     accounts = AccountStore(tmp_path, new_key())
-    accounts.register("alice", "correct horse battery")
-    unlocked = accounts.login("Alice", "correct horse battery")
+    unlocked, again = accounts.sign_in(ALICE), accounts.sign_in(GoogleUser("1234567890", "new@example.com", "Alice", ""))
+    assert again.user_id == unlocked.user_id and again.key == unlocked.key and again.email == "new@example.com"  # The account follows Google's number, not the email
+    assert accounts.sign_in(GoogleUser("99", "alice@example.com", "Someone else", "")).user_id != unlocked.user_id
     raw = b"".join(path.read_bytes() for path in tmp_path.rglob("*") if path.is_file())
-    assert unlocked.key not in raw and b"correct horse" not in raw and b"$argon2id$" in raw
+    assert not any(word in raw for word in (unlocked.key, b"1234567890", b"example.com", b"Alice"))
     assert "key" not in repr(unlocked)
-    for name, password in (("alice", "wrong password"), ("nobody", "correct horse battery")):
-        with pytest.raises(WrongLogin):
-            accounts.login(name, password)
 
 
 def test_another_master_key_cannot_unlock_an_owner(tmp_path):
-    AccountStore(tmp_path, new_key()).register("alice", "correct horse battery")
+    first = AccountStore(tmp_path, new_key()).sign_in(ALICE)
+    assert AccountStore(tmp_path, new_key()).sign_in(ALICE).user_id != first.user_id  # Another key can't even recognise the account
     with pytest.raises(DecryptionError):
-        AccountStore(tmp_path, new_key()).login("alice", "correct horse battery")
+        OwnerStore(first.database, new_key()).list_cases() or AccountStore(tmp_path, new_key())._lock.open_bytes("users", first.user_id, "locked_key", sqlite3.connect(tmp_path / "google_accounts.db").execute("SELECT locked_key FROM users").fetchone()[0])
 
 
 def test_the_key_is_dropped_after_the_last_session_and_job(tmp_path):
     clock = [0.0]
     master = new_key()
     accounts, sessions = AccountStore(tmp_path, master), SessionStore(master, 1, lambda: clock[0])
-    accounts.register("alice", "correct horse battery")
-    token = sessions.open(accounts.login("alice", "correct horse battery"))
+    token = sessions.open(accounts.sign_in(ALICE))
     owner = sessions.owner(token)
     case = owner.store.add_case(make_case())
     assert sessions.owner(token[:-1] + ("0" if token[-1] != "0" else "1")) is None  # Changed signature
@@ -291,7 +294,7 @@ def test_the_key_is_dropped_after_the_last_session_and_job(tmp_path):
     sessions.release(owner)
     with pytest.raises((KeyDropped, NotFound)):
         owner.store.get_case(case.id)
-    token = sessions.open(accounts.login("alice", "correct horse battery"))
+    token = sessions.open(accounts.sign_in(ALICE))
     clock[0] = 3601
     assert sessions.owner(token) is None
 
@@ -308,21 +311,6 @@ def test_user_b_gets_404_for_user_a(client):
         assert (reply.status_code, reply.json()) == (404, missing.json())
     assert client.get("/api/cases", headers=bob).json() == []
     assert len(client.get("/api/cases", headers=alice).json()) == 1
-
-
-def test_login_routes(client):
-    assert client.get("/api/auth/me").json() == {"code": "not_logged_in", "message": "Log in first"}
-    reply = client.post("/api/auth/register", json={"username": "carol", "password": "correct horse battery"})
-    cookie = reply.headers["set-cookie"].lower()
-    assert "httponly" in cookie and "samesite=lax" in cookie
-    assert client.get("/api/auth/me").json() == {"username": "carol"}  # By cookie
-    assert client.post("/api/auth/register", json={"username": "CAROL", "password": "another long one"}).status_code == 409
-    assert client.post("/api/auth/register", json={"username": "dave", "password": "short"}).status_code == 422
-    assert client.post("/api/auth/logout").status_code == 204
-    assert client.get("/api/auth/me").status_code == 401
-    codes = [client.post("/api/auth/login", json={"username": "carol", "password": "wrong"}).status_code for _ in range(6)]
-    assert codes == [401] * 5 + [429]
-    assert "wrong" not in client.post("/api/auth/register", json={"username": "x y", "password": "wrong-secret-value"}).text
 
 
 def test_a_database_from_an_older_build_is_refused_and_left_alone(tmp_path, key):
@@ -348,7 +336,7 @@ def test_an_old_account_gets_a_plain_message(client, app, tmp_path):
     db = sqlite3.connect(files[0])
     db.execute("PRAGMA user_version=0")
     db.close()
-    reply = client.post("/api/auth/login", json={"username": "alice", "password": "correct horse battery"})
+    reply = google_double.sign_in(client, "alice")
     assert reply.status_code == 409 and reply.json()["code"] == "old_data" and "older version" in reply.json()["message"]
     assert str(tmp_path) not in reply.text and files[0].exists()
 

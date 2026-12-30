@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from typing import Callable
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,11 +12,12 @@ from .agents.jobs import Jobs
 from .api import auth, cases, documents, reports, runs
 from .api.errors import add_error_handlers
 from .data.accounts import AccountStore
+from .data.google import GoogleUser, Nonces, verify_google
 from .data.sessions import SessionStore
 from .settings import Secrets, config, secrets
 
 
-def create_app(keys: Secrets | None = None, services: Services | None = None) -> FastAPI:
+def create_app(keys: Secrets | None = None, services: Services | None = None, verify: Callable[[str, str], GoogleUser] = verify_google) -> FastAPI:
     keys = keys or secrets()
 
     @asynccontextmanager
@@ -27,12 +29,13 @@ def create_app(keys: Secrets | None = None, services: Services | None = None) ->
     app = FastAPI(title="Goal-Based Due Diligence Agent", version="1.0.0", lifespan=lifespan)
     app.state.accounts = AccountStore(keys.data_dir, keys.master_key)
     app.state.sessions = SessionStore(keys.master_key, config()["limits"]["session_hours"])
-    app.state.throttle = auth.Throttle()
+    app.state.keys, app.state.nonces, app.state.verify_google = keys, Nonces(), verify
     app.state.jobs = Jobs(app.state.sessions, services)
     app.add_middleware(CORSMiddleware, allow_origins=[keys.frontend_origin], allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["Content-Disposition"])
     add_error_handlers(app)
     for part in (auth, cases, documents, runs, reports):
         app.include_router(part.router)
+    app.include_router(auth.page)
 
     @app.get("/api/health", tags=["health"])
     def health() -> dict[str, str]:

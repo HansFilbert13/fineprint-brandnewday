@@ -15,6 +15,8 @@ from pathlib import Path
 import httpx
 import pytest
 
+from .google_double import sign_in
+
 BACKEND = Path(__file__).resolve().parent.parent
 URL = "http://localhost:8000"
 CUT_OFF = "2026-04-30"  # The day after the 2025 annual report, so the case is about 2025 and nothing later may be used
@@ -27,7 +29,7 @@ def server(tmp_path):
             pytest.fail("Port 8000 is already in use. Stop the other server first")
     folder = Path(os.environ.get("LIVE_DATA_DIR") or tmp_path / "var")
     log = (folder.parent / "server.log").open("w", encoding="utf-8")
-    process = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", "8000"], cwd=BACKEND, env={**os.environ, "DATA_DIR": str(folder), "PYTHONUNBUFFERED": "1"}, stdout=log, stderr=subprocess.STDOUT)
+    process = subprocess.Popen([sys.executable, "-m", "uvicorn", "tests.google_double:app", "--port", "8000"], cwd=BACKEND, env={**os.environ, "DATA_DIR": str(folder), "PYTHONUNBUFFERED": "1"}, stdout=log, stderr=subprocess.STDOUT)
     try:
         for _ in range(100):
             try:
@@ -47,7 +49,7 @@ def server(tmp_path):
 def test_gds_2025_lender_from_intake_to_export(server):
     client = httpx.Client(base_url=URL, timeout=60)
     assert client.get("/openapi.json").json()["openapi"].startswith("3.")
-    assert client.post("/api/auth/register", json={"username": f"live{int(time.time())}", "password": "correct horse battery"}).status_code == 201
+    assert sign_in(client, "live").status_code == 200
     case = client.post("/api/cases", json={"goal": "lender", "company_name": "GDS Holdings Limited", "stock_code": "9698.HK", "borrower_type": "large", "as_of_date": CUT_OFF, "intake": {"sector": "Data centres with long-term contracts"}}).json()
     base, seen, started = f"/api/cases/{case['id']}", 0, time.monotonic()
 

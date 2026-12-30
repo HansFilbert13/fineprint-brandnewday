@@ -1,80 +1,62 @@
-"""Logins, and each owner's data key locked with the master key. Holds no case data (PRD 7.7)."""
+"""Accounts, and each owner's data key locked with the master key. Holds no case data and no passwords (PRD 7.7)."""
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import sqlite3
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .encryption import Cipher, new_key
+from .google import GoogleUser
 from .store import new_id, now
-
-_hasher = PasswordHasher()
-# Checked when the user doesn't exist, so a wrong name takes as long as a wrong password.
-_DUMMY_HASH = _hasher.hash("no such user")
-
-
-class UsernameTaken(Exception):
-    pass
-
-
-class WrongLogin(Exception):
-    pass
 
 
 @dataclass(frozen=True)
 class UnlockedOwner:
     user_id: str
-    username: str
+    name: str
+    email: str
     database: Path
     key: bytes = field(repr=False)
 
 
 class AccountStore:
+    """Google's account number is stored only as a keyed fingerprint, and the name and email address are encrypted."""
+
     def __init__(self, folder: Path, master_key: bytes):
         self._folder = Path(folder)
         (self._folder / "owners").mkdir(parents=True, exist_ok=True)
-        self._path = self._folder / "accounts.db"
+        # A new file. An accounts.db from a build with passwords is left alone.
+        self._path = self._folder / "google_accounts.db"
         self._lock = Cipher(master_key)
+        self._fingerprint_key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"finerint/google-account/v1").derive(master_key)
         self._writing = threading.Lock()
         with self._connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
-            db.execute("CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL)")
-            db.execute("CREATE TABLE IF NOT EXISTS owners (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, database_file TEXT NOT NULL UNIQUE, locked_key BLOB NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, google_fingerprint TEXT NOT NULL UNIQUE, profile BLOB NOT NULL, database_file TEXT NOT NULL UNIQUE, locked_key BLOB NOT NULL, created_at TEXT NOT NULL)")
 
     def _connect(self) -> "_Closing":
         return _Closing(self._path)
 
-    def register(self, username: str, password: str) -> str:
-        user_id = new_id("user")
-        password_hash = _hasher.hash(password)
-        locked = self._lock.seal_bytes("owners", user_id, "locked_key", new_key())
+    def sign_in(self, person: GoogleUser) -> UnlockedOwner:
+        """Opens this Google account's data, and makes an account on the first visit. Call it only with a checked sign-in."""
+        mark = hmac.new(self._fingerprint_key, person.google_id.encode(), hashlib.sha256).hexdigest()
+        profile = json.dumps({"name": person.name, "email": person.email}).encode()
         with self._writing, self._connect() as db:
-            try:
-                db.execute("INSERT INTO users VALUES (?, ?, ?, ?)", [user_id, username, password_hash, now().isoformat()])
-            except sqlite3.IntegrityError as error:
-                raise UsernameTaken("that username is taken") from error
-            db.execute("INSERT INTO owners VALUES (?, ?, ?)", [user_id, f"{new_id('owner')}.db", locked])
-        return user_id
-
-    def login(self, username: str, password: str) -> UnlockedOwner:
-        """Checks the password first. Only then is the owner's key unlocked."""
-        with self._connect() as db:
-            row = db.execute("SELECT users.id, username, password_hash, database_file, locked_key FROM users JOIN owners ON user_id = users.id WHERE username = ?", [username]).fetchone()
-        try:
-            _hasher.verify(row[2] if row else _DUMMY_HASH, password)
-        except (VerificationError, InvalidHashError) as error:
-            raise WrongLogin("the username or password is wrong") from error
-        if row is None:
-            raise WrongLogin("the username or password is wrong")
-        if _hasher.check_needs_rehash(row[2]):
-            with self._writing, self._connect() as db:
-                db.execute("UPDATE users SET password_hash = ? WHERE id = ?", [_hasher.hash(password), row[0]])
-        key = self._lock.open_bytes("owners", row[0], "locked_key", row[4])
-        return UnlockedOwner(row[0], row[1], self._folder / "owners" / row[3], key)
+            row = db.execute("SELECT id, database_file, locked_key FROM users WHERE google_fingerprint = ?", [mark]).fetchone()
+            if row is None:
+                user_id = new_id("user")
+                row = (user_id, f"{new_id('owner')}.db", self._lock.seal_bytes("users", user_id, "locked_key", new_key()))
+                db.execute("INSERT INTO users VALUES (?, ?, ?, ?, ?, ?)", [user_id, mark, self._lock.seal_bytes("users", user_id, "profile", profile), row[1], row[2], now().isoformat()])
+            else:  # The name or email address may have changed at Google
+                db.execute("UPDATE users SET profile = ? WHERE id = ?", [self._lock.seal_bytes("users", row[0], "profile", profile), row[0]])
+        return UnlockedOwner(row[0], person.name, person.email, self._folder / "owners" / row[1], self._lock.open_bytes("users", row[0], "locked_key", row[2]))
 
 
 class _Closing:
@@ -82,7 +64,6 @@ class _Closing:
 
     def __init__(self, path: Path):
         self._db = sqlite3.connect(path, timeout=20)
-        self._db.execute("PRAGMA foreign_keys=ON")
 
     def __enter__(self) -> sqlite3.Connection:
         return self._db

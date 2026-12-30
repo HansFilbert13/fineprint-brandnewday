@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:26rem;margin:12vh auto;padding:0 1.25rem;color:#1f2933}h1{font-size:1.5rem}#button{min-height:44px;margin:1.5rem 0}a,button{color:#1a56db}button{background:none;border:0;padding:0;font:inherit;text-decoration:underline;cursor:pointer}</style>
+</head>
+<body>
+<h1>Goal-Based Due Diligence Agent</h1>
+<p id="text">Sign in with your Google account.</p>
+<div id="button"></div>
+<p id="after" hidden><a href="/docs">Open the list of requests</a> · <button id="out" type="button">Log out</button></p>
+<script>
+const text = document.getElementById("text"), after = document.getElementById("after"), place = document.getElementById("button");
+const show = person => { text.textContent = `Signed in as ${person.name} (${person.email}).`; place.hidden = true; after.hidden = false; };
+async function start() {
+  const me = await fetch("/api/auth/me");
+  if (me.ok) return show(await me.json());
+  const setup = await fetch("/api/auth/google"), data = await setup.json();
+  if (!setup.ok) { text.textContent = data.message; return; }
+  const script = document.createElement("script");
+  script.src = "https://accounts.google.com/gsi/client";
+  script.onerror = () => { text.textContent = "Google's button couldn't be loaded. Check your internet connection."; };
+  script.onload = () => {
+    google.accounts.id.initialize({ client_id: data.client_id, nonce: data.nonce, callback: async answer => {
+      const reply = await fetch("/api/auth/google", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential: answer.credential }) });
+      const person = await reply.json();
+      if (reply.ok) show(person); else text.textContent = `${person.message}. Reload the page to try again.`;
+    } });
+    google.accounts.id.renderButton(place, { theme: "outline", size: "large" });
+  };
+  document.head.append(script);
+}
+document.getElementById("out").onclick = async () => { await fetch("/api/auth/logout", { method: "POST" }); location.reload(); };
+start();
+</script>
+</body>
+</html>
